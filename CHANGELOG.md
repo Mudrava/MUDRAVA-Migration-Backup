@@ -1,0 +1,33 @@
+# Changelog
+
+## 1.1.2
+
+### Changed
+
+Updated WordPress compatibility metadata.
+
+## 1.1.1
+
+### Fixed
+
+Corrected WordPress.org listing metadata.
+
+## 1.1.0
+
+### Added
+
+Added the WP-CLI bridge, database maintenance tools, software inventory and interface translations.
+
+### Fixed
+
+Improved maintenance queries and split archive handling.
+
+## 1.0.1
+
+### Fixed
+
+Improved storage handling and development lab reliability.
+
+## 1.0.0
+
+Initial public release with streaming `.mudrava` archives, resumable migration, optional encryption, split archives, URL rewriting, restore points and a browser interface.

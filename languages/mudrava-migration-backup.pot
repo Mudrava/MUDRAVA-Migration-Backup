@@ -1,0 +1,836 @@
+# Copyright (C) 2026 MUDRAVA
+# This file is distributed under the GPL-2.0-or-later license.
+msgid ""
+msgstr ""
+"Project-Id-Version: MUDRAVA Migration & Backup 1.0.0\n"
+"Report-Msgid-Bugs-To: https://mudrava.com/en/\n"
+"POT-Creation-Date: 2026-12-10 19:22+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+"X-Domain: mudrava-migration-backup\n"
+
+#: includes/Admin/AdminPage.php:618
+msgid "%1$s: %2$s rows, %3$s MB. "
+msgstr ""
+
+#: includes/Admin/AdminPage.php:612
+msgid "%1$s: %2$s. "
+msgstr ""
+
+#: includes/Support/ErrorCode.php:78
+msgid "A database operation failed during the migration."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:79
+msgid "A database row is too large for the backup format. Reduce the row size and retry."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:81
+msgid "A table without a primary key changed during the backup, so rows could be missed. Pause writes to it and re-run the backup."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:91
+msgid "An upload chunk was rejected. Please retry."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:88
+msgid "Another migration job is already running."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:102
+msgid "Anyone who has this archive can read the password hint. Never put the password or part of it here."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:243
+msgid "Approximate size of site files. The database is measured when export starts. This helps estimate time and space."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:155
+msgid "Archive password"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:105
+msgid "Archive splitting"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:176
+msgid "Archives"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:175
+#: includes/Plugin.php:210
+msgid "Archives on this site"
+msgstr ""
+
+#: includes/Plugin.php:190
+msgid "Assembling archive"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:107
+msgid "Auto"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:201
+msgid "Autoloaded options read on every request: this many rows and bytes load before your code runs."
+msgstr ""
+
+#: includes/Plugin.php:219
+msgid "Automatic recovery failed; inspect the restore point"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:165
+msgid "Cancel"
+msgstr ""
+
+#: includes/Plugin.php:191
+msgid "Cancelled."
+msgstr ""
+
+#: includes/Plugin.php:192
+msgid "Cancelling…"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:120
+#: includes/Plugin.php:300
+msgid "Change what is included"
+msgstr ""
+
+#: includes/Plugin.php:169
+msgid "Choose a password, or turn off encryption to export unencrypted."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:89
+msgid "Choose a strong password"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:152
+msgid "Choose archive files to upload"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:186
+msgid "Clean selected"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:204
+msgid "Cleaned"
+msgstr ""
+
+#: includes/Plugin.php:309
+msgid "Cleaned %s items"
+msgstr ""
+
+#: includes/Plugin.php:311
+msgid "Cleaning failed: %s"
+msgstr ""
+
+#: includes/Plugin.php:307
+msgid "Cleaning…"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:166
+msgid "Close"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:142
+msgid "Cloud storage"
+msgstr ""
+
+#: includes/Plugin.php:278
+msgid "Completed"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:703
+msgid "Continue"
+msgstr ""
+
+#: includes/Plugin.php:286
+msgid "Could not load the live inventory. Reload the page to try again."
+msgstr ""
+
+#: includes/Plugin.php:264
+msgid "Could not read the selected files. Select them again."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:185
+msgid "Count"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:146
+#: includes/Plugin.php:162
+msgid "Create backup"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:109
+msgid "Custom"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:126
+msgid "Database"
+msgstr ""
+
+#: includes/Plugin.php:306
+msgid "Delete the selected items permanently? This cannot be undone."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:189
+msgid "Deletion is permanent and runs in small batches. Unattached media and autoload are measured, never pruned: media needs your own review."
+msgstr ""
+
+#: includes/Plugin.php:165
+msgid "Done"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:121
+#: includes/Plugin.php:301
+msgid "Done editing"
+msgstr ""
+
+#: includes/Plugin.php:198
+msgid "Download"
+msgstr ""
+
+#: includes/Plugin.php:199
+msgid "Download all"
+msgstr ""
+
+#: includes/Plugin.php:200
+msgid "Download part"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:153
+msgid "Drop .mudrava files here"
+msgstr ""
+
+#: includes/Plugin.php:230
+msgid "Duplicate parts selected: %s"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:87
+msgid "Encrypt backup with password"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:96
+msgid "Encrypted with XChaCha20-Poly1305 + Argon2id. Lost passwords cannot be recovered."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:698
+msgid "Enter the archive password to continue"
+msgstr ""
+
+#: includes/Plugin.php:207
+msgid "Enter the archive password to continue."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:64
+msgid "Environment"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:119
+#: includes/Plugin.php:302
+msgid "Everything included"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:123
+msgid "Everything is included by default. Uncheck only what you are sure this site does not need."
+msgstr ""
+
+#: includes/Plugin.php:303
+msgid "Excluded"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:76
+msgid "Export"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:80
+msgid "Export creates a .mudrava archive. If site cron is inactive, keep this tab open; the progress dialog shows whether it is safe to close."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:78
+msgid "Export this site"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:136
+msgid "Extra paths to skip (optional)"
+msgstr ""
+
+#: includes/Plugin.php:166
+msgid "Failed"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:127
+msgid "Files"
+msgstr ""
+
+#: includes/Plugin.php:226
+msgid "Files from different archives are selected. Pick the parts of ONE archive."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:129
+msgid "Filter folders…"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:128
+msgid "Filter tables…"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:183
+msgid "Found"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:239
+msgid "Free space in private storage. A safe restore needs room for the archive and a restore point."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:58
+msgid "Free. Host limits apply"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:94
+#: includes/Plugin.php:174
+msgid "Hide password"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:157
+msgid "I understand: restore overwrites this site database and files, and I accept proceeding without a restore point."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:77
+msgid "Import"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:147
+msgid "Import an archive"
+msgstr ""
+
+#: includes/Plugin.php:201
+msgid "Individual parts"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:184
+msgid "Item"
+msgstr ""
+
+#: includes/Plugin.php:176
+msgid "Keep this tab open until the restore finishes - the restore only advances while this page is open."
+msgstr ""
+
+#: includes/Plugin.php:111
+msgid "MUDRAVA"
+msgstr ""
+
+#: includes/Plugin.php:110
+msgid "MUDRAVA Migration"
+msgstr ""
+
+#: includes/Support/Installer.php:26
+msgid "MUDRAVA Migration & Backup cannot run on this server: PHP 7.4+ (64-bit), zlib and JSON are required."
+msgstr ""
+
+#: mudrava-migration-backup.php:67
+msgid "MUDRAVA Migration & Backup requires PHP 7.4 or newer. Please upgrade PHP before activating."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:56
+msgid "MUDRAVA cannot write where it needs to. Check folder permissions."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:177
+msgid "Maintenance"
+msgstr ""
+
+#: includes/Plugin.php:284
+msgid "Measuring this site…"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:75
+msgid "Migration operations"
+msgstr ""
+
+#: includes/Support/ErrorCode.php:55
+msgid "Migration paused because the disk is full."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:59
+msgid "Multisite detected."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:94
+msgid "Multisite migrations are not supported. MUDRAVA migrates single sites."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:61
+msgid "Network-wide migration is not supported in this release. MUDRAVA currently migrates single sites."
+msgstr ""
+
+#: includes/Plugin.php:194
+msgid "Next page"
+msgstr ""
+
+#: includes/Plugin.php:209
+msgid "No archives on this site yet."
+msgstr ""
+
+#: includes/Plugin.php:272
+msgid "Not enough disk space for a restore point. A failed restore will need another backup to recover. Check the box to accept this risk."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:108
+msgid "Off"
+msgstr ""
+
+#: includes/Support/ErrorCode.php:75
+msgid "One of the parts belongs to a different backup."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:90
+msgid "Only a running export can be cancelled."
+msgstr ""
+
+#: includes/Support/Inventory.php:221
+msgid "Other files (wp-content root)"
+msgstr ""
+
+#: includes/Plugin.php:195
+msgid "Page"
+msgstr ""
+
+#: includes/Plugin.php:255
+msgid "Part %s is not a valid continuation part (renamed or wrong file)."
+msgstr ""
+
+#: includes/Plugin.php:232
+msgid "Part 1 of the set is missing: the plain .mudrava file (no .partNNNN suffix)."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:114
+msgid "Part size unit"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:88
+msgid "Password"
+msgstr ""
+
+#: includes/Support/ErrorCode.php:86
+msgid "Password encryption is unavailable on this PHP environment."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:99
+msgid "Password hint (optional)"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:92
+#: includes/Plugin.php:172
+msgid "Passwords do not match."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:84
+msgid "Pause writes during final export. Changes during the run can stop the export or leave unvisited files out of the backup."
+msgstr ""
+
+#: includes/Plugin.php:321
+msgid "Plugins older here than on the source: %s."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:57
+msgid "Portable backups. Resumable exports. Optional encryption."
+msgstr ""
+
+#: includes/Plugin.php:193
+msgid "Previous page"
+msgstr ""
+
+#: includes/Support/ErrorCode.php:62
+msgid "Private backup storage is unsafe or ambiguous. Set MUDRAVA_MB_STORAGE_DIR to one writable directory outside the web root."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:131
+msgid "Reload the live inventory"
+msgstr ""
+
+#: includes/Plugin.php:281
+msgid "Removing files and tables created by the failed import"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:90
+msgid "Repeat password"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:91
+msgid "Repeat the password"
+msgstr ""
+
+#: includes/Plugin.php:282
+msgid "Restore point reapplied"
+msgstr ""
+
+#: includes/Plugin.php:218
+msgid "Restore point reapplied; verify the site"
+msgstr ""
+
+#: includes/Plugin.php:216
+msgid "Restore point saved"
+msgstr ""
+
+#: includes/Plugin.php:268
+msgid "Restore point: recommended. There is enough free disk to keep a safety copy of this site before overwriting."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:160
+#: includes/Plugin.php:163
+msgid "Restore site"
+msgstr ""
+
+#: includes/Plugin.php:280
+msgid "Restoring the previous site"
+msgstr ""
+
+#: includes/Plugin.php:217
+msgid "Restoring the previous site after an import error"
+msgstr ""
+
+#: includes/Plugin.php:206
+msgid "Resuming the interrupted job…"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:69
+msgid "Review"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:180
+msgid "Revisions, spam and expired transients inflate every backup. This screen counts first; nothing is deleted until you apply what you pick."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:164
+msgid "Rewriting URLs"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:144
+msgid "S3 / S3-compatible storage"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:172
+msgid "Safe to close this tab. The job continues on the server and resumes when you return."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:207
+msgid "Same surface headless: wp mudrava maintenance --apply --items=revisions,transients"
+msgstr ""
+
+#: includes/Plugin.php:215
+msgid "Saving a restore point of this site"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:145
+msgid "Scheduled exports"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:72
+msgid "Security action required: %d old backup files remain in public wp-content. Move them to private storage."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:130
+msgid "Select all"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:187
+#: includes/Plugin.php:305
+msgid "Select at least one item to clean."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:93
+#: includes/Plugin.php:173
+msgid "Show password"
+msgstr ""
+
+#: includes/Plugin.php:180
+msgid "Site cron is not running. Without visitors, this job may pause until cron returns. Keep this tab open to be sure."
+msgstr ""
+
+#: includes/Plugin.php:295
+msgid "Sizes are approximate on very large sites."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:139
+msgid "Skip folders inside wp-content, separated by commas. Example: uploads/2023 skips media from 2023. Use the checkboxes above for whole groups."
+msgstr ""
+
+#: includes/Plugin.php:260
+msgid "Slot %s holds a file that belongs to a different archive or a different part."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:66
+msgid "Some environment checks failed. Open the Environment tab for details."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:74
+msgid "Some parts of this backup are missing."
+msgstr ""
+
+#: includes/Plugin.php:314
+msgid "Source theme: %1$s. This site: %2$s."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:111
+msgid "Split archives to meet host file limits. Auto uses 7 GB parts. Off makes one file. Custom accepts a size in MB or GB."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:106
+msgid "Split presets"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:231
+msgid "The JSON extension. It encodes archive metadata and job status. Without it, the engine cannot describe or resume an archive."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:215
+msgid "The PHP version of this site. PHP 7.4 or newer is required for streaming and crypto functions."
+msgstr ""
+
+#: includes/Plugin.php:317
+msgid "The archive carries plugins this site does not have: %s. Install them before restoring, or builder content may not render."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:87
+msgid "The archive contains a path that cannot be restored safely."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:76
+msgid "The archive did not pass integrity verification."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:66
+msgid "The archive is damaged and cannot be read safely."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:71
+msgid "The archive is incomplete. The transfer may have been interrupted."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:68
+msgid "The backup file changed during verification or restore. Upload the original archive again."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:58
+msgid "The backup storage folder is not writable by the web server. Fix its ownership (it may have been created by a root shell)."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:77
+msgid "The database connection was lost."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:227
+msgid "The encryption backend protects password-encrypted archives. Without it, unencrypted export still works."
+msgstr ""
+
+#: includes/Plugin.php:250
+msgid "The first file is not a valid .mudrava archive (bad header)."
+msgstr ""
+
+#: includes/Plugin.php:184
+msgid "The hint cannot be the password or part of it. Describe where it is kept instead, e.g. \"company vault\"."
+msgstr ""
+
+#: includes/Plugin.php:242
+msgid "The last selected file is not the end of the archive - part %s is still missing."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:103
+msgid "The migration could not be completed."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:73
+msgid "The password is incorrect. The archive is still intact."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:85
+msgid "The remote server could not be reached."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:84
+msgid "The remote server took too long to respond. You can resume."
+msgstr ""
+
+#: includes/Plugin.php:237
+msgid "The set is incomplete - missing parts: %s"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:223
+msgid "The zlib extension compresses archive frames while streaming. Export requires it."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:168
+msgid "This archive is encrypted. Enter its password to restore."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:72
+msgid "This archive uses a newer format. Please update MUDRAVA first."
+msgstr ""
+
+#: includes/Plugin.php:246
+msgid "This is part 1 of a split set, not a complete archive. Select the .mudrava file AND every .mudrava.partNNNN file of this set."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:89
+msgid "This job no longer exists."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:65
+msgid "This migration step needs more PHP memory than this server allows."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:54
+msgid "This server cannot safely run large migrations."
+msgstr ""
+
+#: includes/Support/ErrorCode.php:92
+msgid "This server is missing requirements for the requested operation."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:143
+msgid "This site (Free)"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:193
+msgid "This site uses an external object cache: transients may live there and are invisible to this count."
+msgstr ""
+
+#: includes/Plugin.php:167
+msgid "This will overwrite the current site. Are you sure?"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:178
+msgid "Tidy before you migrate"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:197
+msgid "Unattached media items: reported only. Use the media library to review before deleting."
+msgstr ""
+
+#: includes/Plugin.php:222
+msgid "Unrecognized files (must be *.mudrava or *.mudrava.partNNNN): %s"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:149
+msgid "Upload a .mudrava archive (or every part of a split set) and restore it onto this site."
+msgstr ""
+
+#: includes/Plugin.php:189
+msgid "Uploading"
+msgstr ""
+
+#: includes/Plugin.php:279
+msgid "Verifying the restore point"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:678
+msgid "Visit MUDRAVA"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:118
+msgid "What goes into the archive"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:219
+msgid "Whether PHP uses 64-bit integers. Without them, archives over 2 GB cannot be read or written safely."
+msgstr ""
+
+#: includes/Admin/AdminPage.php:235
+msgid "Whether the plugin can write to private storage. Archives and restore points need this directory."
+msgstr ""
+
+#: includes/Plugin.php:291
+msgid "WordPress core table - always included"
+msgstr ""
+
+#: includes/Plugin.php:164
+msgid "Working…"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:26
+msgid "You do not have permission to run migrations."
+msgstr ""
+
+#: includes/Plugin.php:289
+msgid "all included"
+msgstr ""
+
+#: includes/Plugin.php:275
+msgid "database"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:100
+msgid "e.g. company vault / migration"
+msgstr ""
+
+#: includes/Plugin.php:211
+msgid "encrypted"
+msgstr ""
+
+#: includes/Plugin.php:276
+#: includes/Plugin.php:299
+msgid "files"
+msgstr ""
+
+#: includes/Plugin.php:277
+msgid "finalize"
+msgstr ""
+
+#: includes/Plugin.php:212
+msgid "hint"
+msgstr ""
+
+#: includes/Plugin.php:204
+msgid "job"
+msgstr ""
+
+#: includes/Plugin.php:202
+msgid "missing parts"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:154
+msgid "or click to browse. For split sets, select every part"
+msgstr ""
+
+#: includes/Plugin.php:196
+msgid "part"
+msgstr ""
+
+#: includes/Plugin.php:197
+msgid "part(s)"
+msgstr ""
+
+#: includes/Plugin.php:213
+msgid "parts"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:205
+#: includes/Plugin.php:298
+msgid "rows"
+msgstr ""
+
+#: includes/Plugin.php:205
+msgid "running"
+msgstr ""
+
+#: includes/Plugin.php:214
+msgid "set complete"
+msgstr ""
+
+#: includes/Plugin.php:203
+msgid "unknown"
+msgstr ""
+
+#: includes/Plugin.php:208
+msgid "upload incomplete"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:137
+msgid "uploads/2023, cache"
+msgstr ""
+
+#: includes/Admin/AdminPage.php:133
+msgid "wp-admin, wp-includes and root files are always included. A restored site needs them to run."
+msgstr ""
