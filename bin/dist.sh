@@ -19,10 +19,8 @@ fi
 SLUG="mudrava-migration-backup"
 OUT="dist"
 STAGE="${OUT}/${SLUG}"
-BUILD_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct -- \
-    mudrava-migration-backup.php uninstall.php readme.txt LICENSE \
-    includes assets languages/index.php bin/make-pot.php bin/make-pot.sh \
-    bin/normalize-mtime.php bin/dist.sh 2>/dev/null || true)}"
+# Actions checkouts are shallow, so git log cannot provide a stable epoch.
+BUILD_EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
 if [[ ! "${BUILD_EPOCH}" =~ ^[0-9]+$ ]]; then
     BUILD_EPOCH="1767225600"
 fi
