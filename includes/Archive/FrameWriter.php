@@ -19,6 +19,7 @@ namespace Mudrava\Migration\Archive;
 use Mudrava\Migration\Compression\DeflateCodec;
 use Mudrava\Migration\Crypto\FrameCipher;
 use Mudrava\Migration\Crypto\KeyDerivation;
+use Mudrava\Migration\Filesystem\ArchivePath;
 
 // phpcs:disable WordPress.WP.AlternativeFunctions -- Protected binary archives require seekable native streams and atomic file operations.
 // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exceptions are reduced to safe codes at the REST boundary.
@@ -161,7 +162,7 @@ final class FrameWriter
     /**
      * Write one frame. $payload is logical bytes (JSON for JSON types).
      */
-    public function writeFrame(int $type, string $payload): Frame
+    public function writeFrame(int $type, string $payload, bool $allowRotation = true): Frame
     {
         if (!$this->headerWritten) {
             $this->writeHeader();
@@ -200,7 +201,7 @@ final class FrameWriter
             . pack('N', $crc & 0xFFFFFFFF)
             . $stored;
 
-        $this->rawWrite($binary);
+        $this->rawWrite($binary, $allowRotation);
 
         $this->rootHash->update($type, $this->sequence, $crc & 0xFFFFFFFF);
         $this->typeCounts[$type] = ($this->typeCounts[$type] ?? 0) + 1;
@@ -212,13 +213,13 @@ final class FrameWriter
     /**
      * @param array<string,mixed> $data frame payload as an array (JSON-encoded)
      */
-    public function writeJson(int $type, array $data): Frame
+    public function writeJson(int $type, array $data, bool $allowRotation = true): Frame
     {
         $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($json === false) {
             throw new \RuntimeException('JSON encode failed: ' . json_last_error_msg());
         }
-        return $this->writeFrame($type, $json);
+        return $this->writeFrame($type, $json, $allowRotation);
     }
 
     /**
@@ -246,8 +247,10 @@ final class FrameWriter
             'total_frames'   => $this->sequence + 1,
             'logical_bytes'  => (string) $this->logicalBytes,
             'parts_expected' => $this->part,
-        ]);
-        $this->rawWrite(Header::MAGIC_TAIL);
+        ], false);
+        // Footer and tail are one logical final unit. Rotating between them
+        // would leave the last physical part without the tail marker.
+        $this->rawWrite(Header::MAGIC_TAIL, false);
         if (is_resource($this->stream)) {
             fflush($this->stream);
         }
@@ -316,7 +319,7 @@ final class FrameWriter
         return $this->finalized;
     }
 
-    private function rawWrite(string $bytes): void
+    private function rawWrite(string $bytes, bool $allowRotation = true): void
     {
         if (strlen($bytes) === 0) {
             return;
@@ -332,7 +335,9 @@ final class FrameWriter
         }
         $this->partBytes += $total;
         $this->physicalBytes += $total;
-        $this->maybeRotate();
+        if ($allowRotation) {
+            $this->maybeRotate();
+        }
     }
 
     /**
@@ -357,10 +362,7 @@ final class FrameWriter
         $this->part++;
         $this->partBytes = 0;
         $path = sprintf('%s.part%04d', $this->basePath, $this->part);
-        $next = @fopen($path, 'wb');
-        if ($next === false) {
-            throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: cannot open ' . $path);
-        }
+        $next = ArchivePath::openForWrite($path, true);
         $this->ownedStreams[] = $next;
         $this->stream = $next;
         $this->rawWriteRaw(Header::encodeContinuation($this->header->archiveUuid, $this->part));

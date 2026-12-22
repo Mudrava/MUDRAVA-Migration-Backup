@@ -35,6 +35,7 @@ use Mudrava\Migration\Archive\FrameWriter;
 use Mudrava\Migration\Archive\Header;
 use Mudrava\Migration\Compression\DeflateCodec;
 use Mudrava\Migration\Crypto\FrameCipher;
+use Mudrava\Migration\Filesystem\ArchivePath;
 
 // phpcs:disable WordPress.WP.AlternativeFunctions -- Protected binary archives require seekable native streams and atomic file operations.
 // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exceptions are reduced to safe codes at the REST boundary.
@@ -71,10 +72,7 @@ final class ExportTick
             if ($freshHeader === null) {
                 throw new \LogicException('Fresh export tick requires a header.');
             }
-            $stream = @fopen($base, 'wb');
-            if ($stream === false) {
-                throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: cannot create archive file');
-            }
+            $stream = ArchivePath::openForWrite($base, true);
             $writer = new FrameWriter($stream, $freshHeader, $codec, $cipherFactory($freshHeader), $splitBytes, $base);
             // Factories receive the exclusion lists; a factory that ignores
             // them (tests, defaults) is still valid PHP.
@@ -94,10 +92,7 @@ final class ExportTick
                 throw new \RuntimeException('MUDRAVA_ARCHIVE_CHANGED: export prefix differs from checkpoint');
             }
             $partPath = self::partPath($base, $cp->part);
-            $stream = @fopen($partPath, 'ab');
-            if ($stream === false) {
-                throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: cannot reopen part ' . $cp->part);
-            }
+            $stream = ArchivePath::openForWrite($partPath, false, true);
             $writer = FrameWriter::resumeFrom(
                 $stream,
                 $scan['header'],
@@ -165,11 +160,9 @@ final class ExportTick
             throw new \RuntimeException('MUDRAVA_ARCHIVE_CHANGED: export part is shorter than checkpoint');
         }
         if ($current > $target) {
-            $h = @fopen($partPath, 'r+b');
-            if ($h === false || !@ftruncate($h, max(0, $target))) {
-                if ($h !== false) {
-                    fclose($h);
-                }
+            $h = ArchivePath::openForWrite($partPath);
+            if (!ftruncate($h, max(0, $target))) {
+                fclose($h);
                 throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: truncate failed');
             }
             fclose($h);
@@ -192,18 +185,18 @@ final class ExportTick
      */
     public static function scanSet(string $base, int $currentPart): array
     {
-        $stream = @fopen($base, 'rb');
-        if ($stream === false) {
+        if (!is_file($base) || is_link($base)) {
             throw new \RuntimeException('MUDRAVA_PART_MISSING: ' . basename($base));
         }
+        $stream = ArchivePath::openReadable($base);
         $partNum = 1;
         $provider = static function () use (&$partNum, $base) {
             $partNum++;
             $p = sprintf('%s.part%04d', $base, $partNum);
-            if (!is_file($p)) {
+            if (!is_file($p) || is_link($p)) {
                 return null;
             }
-            return @fopen($p, 'rb') ?: null;
+            return ArchivePath::openReadable($p);
         };
         $scan = FrameReader::scanPrefix($stream, $provider);
         fclose($stream);
@@ -244,10 +237,10 @@ final class ExportTick
         ) {
             throw new \RuntimeException('MUDRAVA_ARCHIVE_CHANGED: invalid writer checkpoint');
         }
-        $stream = @fopen($base, 'rb');
-        if ($stream === false) {
+        if (!is_file($base) || is_link($base)) {
             throw new \RuntimeException('MUDRAVA_PART_MISSING: ' . basename($base));
         }
+        $stream = ArchivePath::openReadable($base);
         try {
             $header = (new FrameReader($stream, new DeflateCodec()))->readHeader();
         } finally {
@@ -273,10 +266,11 @@ final class ExportTick
             throw new \RuntimeException('MUDRAVA_ARCHIVE_CHANGED: invalid writer checkpoint');
         }
         if ($cp->part > 1) {
-            $partStream = @fopen(self::partPath($base, $cp->part), 'rb');
-            if ($partStream === false) {
+            $partPath = self::partPath($base, $cp->part);
+            if (!is_file($partPath) || is_link($partPath)) {
                 throw new \RuntimeException('MUDRAVA_PART_MISSING: export checkpoint part is absent');
             }
+            $partStream = ArchivePath::openReadable($partPath);
             try {
                 $continuation = Header::decodeContinuation((string) fread($partStream, 28));
             } finally {

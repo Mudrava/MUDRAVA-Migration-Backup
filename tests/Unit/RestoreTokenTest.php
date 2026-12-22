@@ -15,17 +15,22 @@ declare(strict_types=1);
 namespace Mudrava\Migration\Tests\Unit;
 
 use Mudrava\Migration\Http\RestoreToken;
+use Mudrava\Migration\Migration\JobRunner;
 use PHPUnit\Framework\TestCase;
 
 final class RestoreTokenTest extends TestCase
 {
     protected function setUp(): void
     {
+        JobRunner::clear();
+        $GLOBALS['MUDRAVA_STUB_OPTIONS'] = [];
         RestoreToken::clear();
     }
 
     protected function tearDown(): void
     {
+        JobRunner::clear();
+        $GLOBALS['MUDRAVA_STUB_OPTIONS'] = [];
         RestoreToken::clear();
     }
 
@@ -59,6 +64,72 @@ final class RestoreTokenTest extends TestCase
         $this->assertNull(RestoreToken::verify(''));
         $this->assertNull(RestoreToken::verify('zz' . str_repeat('0', 62)), 'non-hex rejected');
         $this->assertNull(RestoreToken::verify(str_repeat('0', 63)), 'wrong length rejected');
+    }
+
+    public function testFutureTimestampIsRejected(): void
+    {
+        $token = RestoreToken::issue(7);
+        $path = RestoreToken::path();
+        $parts = explode("\n", (string) file_get_contents($path));
+        $parts[1] = (string) (time() + 3600);
+        file_put_contents($path, implode("\n", $parts));
+        $this->assertNull(RestoreToken::verify($token));
+    }
+
+    public function testScopedTokenRequiresMatchingImportJob(): void
+    {
+        if (!defined('REST_REQUEST')) {
+            define('REST_REQUEST', true);
+        }
+        $archive = 'archive-one';
+        JobRunner::save(['kind' => 'import', 'state' => 'running', 'archive_id' => $archive]);
+        $token = RestoreToken::issue(42, $archive, 'import');
+        $_SERVER['HTTP_X_MUDRAVA_RESTORE'] = $token;
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['REQUEST_URI'] = '/wp-json/mudrava/v1/job/tick';
+        try {
+            $this->assertSame(42, RestoreToken::authenticate(false));
+            JobRunner::save(['kind' => 'import', 'state' => 'running', 'archive_id' => 'archive-two']);
+            $this->assertFalse(RestoreToken::authenticate(false));
+
+            $legacy = RestoreToken::issue(42);
+            $_SERVER['HTTP_X_MUDRAVA_RESTORE'] = $legacy;
+            $this->assertSame(42, RestoreToken::authenticate(false));
+            JobRunner::save(['kind' => 'export', 'state' => 'running', 'archive_id' => 'archive-two']);
+            $this->assertFalse(RestoreToken::authenticate(false));
+
+            $scoped = RestoreToken::issue(42, 'archive-two', 'import');
+            $_SERVER['HTTP_X_MUDRAVA_RESTORE'] = $scoped;
+            JobRunner::save([
+                'kind' => 'import',
+                'state' => 'rolling_back',
+                'archive_id' => 'restore-point',
+                'failed_archive_id' => 'archive-two',
+            ]);
+            $this->assertSame(42, RestoreToken::authenticate(false));
+        } finally {
+            unset($_SERVER['HTTP_X_MUDRAVA_RESTORE'], $_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);
+            JobRunner::clear();
+            RestoreToken::clear();
+        }
+    }
+
+    public function testSaltKeyAndLegacyFallback(): void
+    {
+        $GLOBALS['MUDRAVA_STUB_SALT'] = 'test-secret';
+        try {
+            $token = RestoreToken::issue(7);
+            $this->assertSame(7, RestoreToken::verify($token));
+
+            $raw = random_bytes(32);
+            $legacy = bin2hex($raw);
+            $body = "7\n" . time() . "\n" . hash_hmac('sha256', $raw, 'mudrava-restore-token-v1');
+            file_put_contents(RestoreToken::path(), $body);
+            $this->assertSame(7, RestoreToken::verify($legacy));
+        } finally {
+            $GLOBALS['MUDRAVA_STUB_SALT'] = '';
+            RestoreToken::clear();
+        }
     }
 
     public function testClearInvalidates(): void

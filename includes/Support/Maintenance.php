@@ -25,6 +25,7 @@ defined('ABSPATH') || exit;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Live maintenance counts must never come from cache.
 // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names come from the runtime prefix; every value is prepared or int-cast.
 // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- LIMIT counts are validated integers, not placeholders.
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exceptions are converted to safe codes at REST and CLI boundaries.
 final class Maintenance
 {
     /** Rows deleted per statement; keeps locks short on live tables. */
@@ -128,18 +129,30 @@ final class Maintenance
     }
 
     /**
-     * Quoted, escaped IN() list for names that came from the database
-     * itself. addslashes+single quotes is the same escaping wpdb's own
-     * prepare applies to %s on a standard UTF-8 connection.
+     * Quoted IN() list for names that came from the database itself.
+     * Every value goes through wpdb prepare so escaping follows the active
+     * connection and SQL mode.
      *
      * @param list<string> $values
      */
-    private static function inList(array $values): string
+    private static function inList(\wpdb $db, array $values): string
     {
-        return implode(',', array_map(
-            static fn (string $v): string => "'" . addslashes($v) . "'",
-            $values
-        ));
+        if ($values === []) {
+            return '';
+        }
+        $placeholders = implode(',', array_fill(0, count($values), '%s'));
+        $prepared = $db->prepare($placeholders, ...$values);
+        if (!is_string($prepared)) {
+            throw new \RuntimeException('MUDRAVA_DB_ERROR: cannot prepare option list');
+        }
+        return $prepared;
+    }
+
+    private static function deleteOrThrow(\wpdb $db, string $sql, string $operation): void
+    {
+        if ($db->query($sql) === false) {
+            throw new \RuntimeException('MUDRAVA_DB_ERROR: delete failed for ' . $operation . ': ' . $db->last_error);
+        }
     }
 
     /**
@@ -205,8 +218,8 @@ final class Maintenance
                 break;
             }
             $in = implode(',', $ids);
-            $db->query("DELETE FROM {$db->prefix}posts WHERE ID IN ({$in})");
-            $db->query("DELETE FROM {$db->prefix}postmeta WHERE post_id IN ({$in})");
+            self::deleteOrThrow($db, "DELETE FROM {$db->prefix}posts WHERE ID IN ({$in})", 'posts');
+            self::deleteOrThrow($db, "DELETE FROM {$db->prefix}postmeta WHERE post_id IN ({$in})", 'postmeta');
             $total += count($ids);
             if (count($ids) < self::BATCH) {
                 break;
@@ -227,8 +240,8 @@ final class Maintenance
                 break;
             }
             $in = implode(',', $ids);
-            $db->query("DELETE FROM {$db->prefix}comments WHERE comment_ID IN ({$in})");
-            $db->query("DELETE FROM {$db->prefix}commentmeta WHERE comment_id IN ({$in})");
+            self::deleteOrThrow($db, "DELETE FROM {$db->prefix}comments WHERE comment_ID IN ({$in})", 'comments');
+            self::deleteOrThrow($db, "DELETE FROM {$db->prefix}commentmeta WHERE comment_id IN ({$in})", 'commentmeta');
             $total += count($ids);
             if (count($ids) < self::BATCH) {
                 break;
@@ -260,9 +273,11 @@ final class Maintenance
             }
             $timeoutNames = array_map(static fn (string $n): string => '_transient_timeout_' . substr($n, 11), $names);
             $all = array_merge($names, $timeoutNames);
-            $db->query(
-                "DELETE FROM {$db->prefix}options WHERE option_name IN (" . self::inList($all) . ')'
-            ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- names escaped through inList()
+            self::deleteOrThrow(
+                $db,
+                "DELETE FROM {$db->prefix}options WHERE option_name IN (" . self::inList($db, $all) . ')',
+                'options'
+            );
             $total += count($names);
             if (count($names) < self::BATCH) {
                 break;
@@ -283,9 +298,11 @@ final class Maintenance
             if ($names === []) {
                 break;
             }
-            $db->query(
-                "DELETE FROM {$db->prefix}options WHERE option_name IN (" . self::inList($names) . ')'
-            ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- names escaped through inList()
+            self::deleteOrThrow(
+                $db,
+                "DELETE FROM {$db->prefix}options WHERE option_name IN (" . self::inList($db, $names) . ')',
+                'options'
+            );
             $total += count($names);
             if (count($names) < self::BATCH) {
                 break;
@@ -308,7 +325,7 @@ final class Maintenance
                 break;
             }
             $in = implode(',', $ids);
-            $db->query("DELETE FROM {$db->prefix}postmeta WHERE meta_id IN ({$in})");
+            self::deleteOrThrow($db, "DELETE FROM {$db->prefix}postmeta WHERE meta_id IN ({$in})", 'postmeta');
             $total += count($ids);
             if (count($ids) < self::BATCH) {
                 break;

@@ -20,7 +20,8 @@ namespace Mudrava\Migration\Archive;
 use Mudrava\Migration\Compression\DeflateCodec;
 use Mudrava\Migration\Crypto\FrameCipher;
 
-// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped,WordPress.WP.AlternativeFunctions.file_system_operations_fread -- Internal parser exceptions never reach HTML, and binary frames require seekable streams.
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal parser exceptions never reach HTML.
+// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fread,WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Binary frames require seekable native streams.
 
 final class FrameReader
 {
@@ -69,6 +70,9 @@ final class FrameReader
 
     /** @var int current physical part number (1-based); advanced on rotation */
     private $part = 1;
+
+    /** @var bool whether the current stream was opened by nextPartProvider */
+    private $ownsStream = false;
 
     /**
      * @param resource $stream positioned at the start of part 1.
@@ -375,16 +379,31 @@ final class FrameReader
         if (!is_resource($next)) {
             return false;
         }
+        $previous = $this->stream;
+        $previousOwned = $this->ownsStream;
         $this->stream = $next;
-        // Validate continuation header.
-        $cont = $this->readBytesOrFail(28, 'continuation header');
-        $decoded = Header::decodeContinuation($cont);
-        /** @var Header $header */
-        $header = $this->header;
-        if ($decoded['archive_uuid'] !== $header->archiveUuid) {
-            throw new \RuntimeException('MUDRAVA_PART_MISMATCH: wrong archive UUID in part ' . $decoded['part_number']);
+        try {
+            // Validate continuation header before releasing the old stream.
+            $cont = $this->readBytesOrFail(28, 'continuation header');
+            $decoded = Header::decodeContinuation($cont);
+            /** @var Header $header */
+            $header = $this->header;
+            if ($decoded['archive_uuid'] !== $header->archiveUuid) {
+                throw new \RuntimeException('MUDRAVA_PART_MISMATCH: wrong archive UUID in part ' . $decoded['part_number']);
+            }
+            $this->assertPartContinuity((int) $decoded['part_number']);
+        } catch (\Throwable $error) {
+            if (is_resource($next)) {
+                fclose($next);
+            }
+            $this->stream = $previous;
+            $this->ownsStream = $previousOwned;
+            throw $error;
         }
-        $this->assertPartContinuity((int) $decoded['part_number']);
+        if ($previousOwned && is_resource($previous) && $previous !== $next) {
+            fclose($previous);
+        }
+        $this->ownsStream = true;
         $this->part = (int) $decoded['part_number'];
         return true;
     }
@@ -443,6 +462,7 @@ final class FrameReader
         $part = 1;
         // Physical bytes consumed inside the CURRENT part (truncate target).
         $partOffset = (int) $un['headerSize'];
+        $ownedByProvider = false;
 
         while (true) {
             $sync = self::readExactly($stream, 4);
@@ -454,6 +474,8 @@ final class FrameReader
                 if (!is_resource($next)) {
                     break;
                 }
+                $previous = $stream;
+                $previousOwned = $ownedByProvider;
                 $stream = $next;
                 $continuation = self::readExactly($stream, 28);
                 if (
@@ -461,6 +483,9 @@ final class FrameReader
                     || strlen($continuation) !== 28
                     || substr($continuation, 0, 8) !== Header::MAGIC_CONT
                 ) {
+                    fclose($next);
+                    $stream = $previous;
+                    $ownedByProvider = $previousOwned;
                     break;
                 }
                 $decoded = Header::decodeContinuation($continuation);
@@ -468,8 +493,15 @@ final class FrameReader
                     $decoded['archive_uuid'] !== $header->archiveUuid
                     || (int) $decoded['part_number'] !== $part + 1
                 ) {
+                    fclose($next);
+                    $stream = $previous;
+                    $ownedByProvider = $previousOwned;
                     break;
                 }
+                if ($previousOwned && is_resource($previous) && $previous !== $next) {
+                    fclose($previous);
+                }
+                $ownedByProvider = true;
                 $part = (int) $decoded['part_number'];
                 $partOffset = 28; // continuation header consumed in new part
                 continue;
@@ -533,6 +565,10 @@ final class FrameReader
             $partOffset += 26 + $storedLen;
             $typeCounts[$type] = ($typeCounts[$type] ?? 0) + 1;
             $root->update($type, $sequence, $crc);
+        }
+
+        if ($ownedByProvider && is_resource($stream)) {
+            fclose($stream);
         }
 
         return [

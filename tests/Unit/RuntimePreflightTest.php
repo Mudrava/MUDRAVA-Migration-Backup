@@ -149,7 +149,7 @@ final class RuntimePreflightTest extends TestCase
         if (!ftruncate($handle, $size)) {
             fclose($handle);
             unlink($path);
-            $this->markTestSkipped('filesystem does not support sparse files');
+            $this->fail('filesystem does not support sparse files');
         }
         fclose($handle);
 

@@ -168,6 +168,64 @@ final class HeaderTest extends TestCase
         $header->encode();
     }
 
+    public function testHintCannotExtendBeyondDeclaredHeaderSize(): void
+    {
+        $fixed = new Header(1, 0, random_bytes(16), '1.0.0', 0, 0, 0, random_bytes(16), random_bytes(8));
+        $withHint = new Header(1, 0, $fixed->archiveUuid, '1.0.0', 0, 0, 0, $fixed->kdfSalt, $fixed->noncePrefix, 'abc');
+        $bytes = $withHint->encode();
+        $declared = strlen($fixed->encode()) + 3;
+        $bytes = substr_replace($bytes, pack('v', $declared), 10, 2);
+        $bytes .= 'extra';
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('MUDRAVA_ARCHIVE_CORRUPT');
+        Header::decode($bytes);
+    }
+
+    public function testEncodeRejectsInvalidFixedWidthFields(): void
+    {
+        $cases = [
+            [str_repeat('x', 15), str_repeat("\0", 16), str_repeat("\0", 8)],
+            [random_bytes(16), str_repeat('x', 17), str_repeat("\0", 8)],
+            [random_bytes(16), str_repeat("\0", 16), str_repeat('x', 7)],
+        ];
+        foreach ($cases as $case) {
+            $header = new Header(1, 0, $case[0], '1.0.0', 0, 0, 0, $case[1], $case[2]);
+            try {
+                $header->encode();
+                $this->fail('invalid fixed width field was encoded');
+            } catch (\InvalidArgumentException $error) {
+                $this->assertNotEmpty($error->getMessage());
+            }
+        }
+    }
+
+    public function testContinuationValidatesUuidAndPartNumber(): void
+    {
+        $cases = [
+            [random_bytes(15), 2],
+            [random_bytes(16), 0],
+            [random_bytes(16), -1],
+            [random_bytes(16), 4294967296],
+        ];
+        foreach ($cases as $case) {
+            try {
+                Header::encodeContinuation($case[0], $case[1]);
+                $this->fail('invalid continuation input was encoded');
+            } catch (\InvalidArgumentException $error) {
+                $this->assertNotEmpty($error->getMessage());
+            }
+        }
+    }
+
+    public function testDecodeRejectsContinuationPartBelowTwo(): void
+    {
+        $bytes = Header::MAGIC_CONT . random_bytes(16) . pack('V', 1);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('MUDRAVA_ARCHIVE_CORRUPT');
+        Header::decodeContinuation($bytes);
+    }
+
     public function testTruncatedHeaderFailsClosed(): void
     {
         // A header whose bytes are cut short of header_size is a corrupt

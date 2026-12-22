@@ -148,17 +148,14 @@ final class ValueTransformerSafetyTest extends TestCase
         $this->assertSame(1, $transformer->parseFailures());
     }
 
-    public function testMalformedNestedSerializationIsRewrittenAsAnOpaqueString(): void
+    public function testMalformedNestedSerializationStaysByteIdentical(): void
     {
         $inner = 'a:1:{xold.example';
         $outer = 's:' . strlen($inner) . ':"' . $inner . '";';
         $transformer = new ValueTransformer('old.example', 'new.example');
 
-        $this->assertSame(
-            's:' . strlen(str_replace('old.example', 'new.example', $inner)) . ':"a:1:{xnew.example";',
-            $transformer->transform($outer)
-        );
-        $this->assertSame(1, $transformer->changed());
-        $this->assertSame(0, $transformer->parseFailures());
+        $this->assertSame($outer, $transformer->transform($outer));
+        $this->assertSame(0, $transformer->changed());
+        $this->assertSame(1, $transformer->parseFailures());
     }
 }

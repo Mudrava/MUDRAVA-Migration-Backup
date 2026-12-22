@@ -169,6 +169,36 @@ if (!class_exists('wpdb')) {
     }
 }
 
+if (!class_exists('WP_CLI')) {
+    class WP_CLI
+    {
+        public static function log($message): void
+        {
+            $GLOBALS['MUDRAVA_STUB_CLI_LOGS'][] = (string) $message;
+        }
+
+        public static function success($message): void
+        {
+            $GLOBALS['MUDRAVA_STUB_CLI_LOGS'][] = (string) $message;
+        }
+
+        public static function warning($message): void
+        {
+            $GLOBALS['MUDRAVA_STUB_CLI_LOGS'][] = (string) $message;
+        }
+
+        public static function error($message): void
+        {
+            throw new \RuntimeException((string) $message);
+        }
+
+        public static function halt(int $returnCode): void
+        {
+            throw new \RuntimeException('WP_CLI halt ' . $returnCode);
+        }
+    }
+}
+
 if (!function_exists('__')) {
     /**
      * @param string $text
@@ -248,6 +278,20 @@ if (!function_exists('current_user_can')) {
     function current_user_can(string $capability): bool
     {
         return (bool) ($GLOBALS['MUDRAVA_STUB_CURRENT_USER_CAN'] ?? false);
+    }
+}
+
+if (!function_exists('wp_get_current_user')) {
+    function wp_get_current_user()
+    {
+        return new class {
+            public $user_login = 'test-admin';
+
+            public function exists(): bool
+            {
+                return true;
+            }
+        };
     }
 }
 
@@ -354,6 +398,54 @@ if (!function_exists('esc_url_raw')) {
         return $url;
     }
 }
+if (!function_exists('esc_html')) {
+    function esc_html($text): string
+    {
+        return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}
+if (!function_exists('esc_attr')) {
+    function esc_attr($text): string
+    {
+        return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}
+if (!function_exists('esc_url')) {
+    function esc_url($url): string
+    {
+        return esc_url_raw((string) $url);
+    }
+}
+if (!function_exists('esc_html__')) {
+    function esc_html__($text, $domain = 'default'): string
+    {
+        return esc_html(__($text, $domain));
+    }
+}
+if (!function_exists('esc_attr__')) {
+    function esc_attr__($text, $domain = 'default'): string
+    {
+        return esc_attr(__($text, $domain));
+    }
+}
+if (!function_exists('number_format_i18n')) {
+    function number_format_i18n($number, $decimals = 0): string
+    {
+        return number_format((float) $number, (int) $decimals);
+    }
+}
+if (!function_exists('wp_die')) {
+    function wp_die($message = ''): void
+    {
+        throw new \RuntimeException((string) $message);
+    }
+}
+if (!function_exists('wp_using_ext_object_cache')) {
+    function wp_using_ext_object_cache(): bool
+    {
+        return false;
+    }
+}
 if (!function_exists('rest_url')) {
     function rest_url(string $path = ''): string
     {
@@ -370,6 +462,13 @@ if (!function_exists('get_current_user_id')) {
     function get_current_user_id(): int
     {
         return (int) ($GLOBALS['MUDRAVA_STUB_CURRENT_USER_ID'] ?? 1);
+    }
+}
+
+if (!function_exists('wp_salt')) {
+    function wp_salt($scheme = 'auth'): string
+    {
+        return (string) ($GLOBALS['MUDRAVA_STUB_SALT'] ?? '');
     }
 }
 
@@ -446,7 +545,7 @@ if (!class_exists('Mudrava_Stub_Theme')) {
 
         public function exists(): bool
         {
-            return false;
+            return (bool) ($GLOBALS['MUDRAVA_STUB_THEME_EXISTS'] ?? false);
         }
     }
 }

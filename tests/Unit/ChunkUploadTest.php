@@ -143,7 +143,7 @@ final class ChunkUploadTest extends TestCase
         $tooManyParts = ChunkUpload::put('test-limits', 1, 4097, 0, 1, $this->chunk('A'));
         self::assertInstanceOf(\WP_Error::class, $tooManyParts);
         self::assertSame('MUDRAVA_UPLOAD_PART_RANGE', $tooManyParts->get_error_code());
-        $tooManyChunks = ChunkUpload::put('test-limits', 1, 1, 0, 65537, $this->chunk('A'));
+        $tooManyChunks = ChunkUpload::put('test-limits', 1, 1, 0, 2147483648, $this->chunk('A'));
         self::assertInstanceOf(\WP_Error::class, $tooManyChunks);
         self::assertSame('MUDRAVA_UPLOAD_CHUNK_RANGE', $tooManyChunks->get_error_code());
     }

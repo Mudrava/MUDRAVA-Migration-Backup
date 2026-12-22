@@ -4,7 +4,7 @@ Tags: migration, backup, restore, site migration, database backup
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -108,6 +108,9 @@ No. Archive verification checks the archive and the supported restore paths. You
 5. Browse local archives and restore a saved copy directly.
 
 == Changelog ==
+
+= 1.1.3 =
+* Direct restore from Archives, archive safety improvements, Greek localization correction and public metadata updates.
 
 = 1.1.2 =
 * Maintenance and compatibility update.

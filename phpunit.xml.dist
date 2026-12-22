@@ -24,9 +24,6 @@
         <include>
             <directory suffix=".php">includes</directory>
         </include>
-        <exclude>
-            <directory>includes/Admin</directory>
-        </exclude>
         <report>
             <text outputFile="php://stdout" showUncoveredFiles="false"/>
         </report>

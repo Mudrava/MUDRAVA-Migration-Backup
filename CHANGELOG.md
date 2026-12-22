@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.3
+
+### Added
+
+Direct restore of complete archives from the Archives screen, plus a README banner and plugin badges.
+
+### Fixed
+
+Improved archive path handling, split archive validation, restore safety checks and Greek localization.
+
 ## 1.1.2
 
 ### Changed

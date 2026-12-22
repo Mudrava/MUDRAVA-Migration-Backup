@@ -401,9 +401,10 @@ final class Importer
 
                 if (($data['type'] ?? 'file') === 'symlink') {
                     $target = (string) ($data['target'] ?? '');
-                    if (PathGuard::symlinkTargetSafe($this->files->root(), $target)) {
-                        $this->files->makeSymlink($path, $target);
+                    if (!PathGuard::symlinkTargetSafeForPath($this->files->root(), $path, $target)) {
+                        throw new \RuntimeException('MUDRAVA_PATH_UNSAFE: invalid symlink target');
                     }
+                    $this->files->makeSymlink($path, $target);
                     // A symlink has no FILE_DATA stream: never leave a pending
                     // regular file open on this path.
                     $this->writingFile = false;

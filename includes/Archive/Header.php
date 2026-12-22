@@ -83,6 +83,24 @@ final class Header
 
     public function encode(): string
     {
+        if (strlen($this->archiveUuid) !== 16) {
+            throw new \InvalidArgumentException('archive_uuid must be exactly 16 bytes.');
+        }
+        if (strlen($this->kdfSalt) !== 16) {
+            throw new \InvalidArgumentException('kdf_salt must be exactly 16 bytes.');
+        }
+        if (strlen($this->noncePrefix) !== 8) {
+            throw new \InvalidArgumentException('nonce_prefix must be exactly 8 bytes.');
+        }
+        if (
+            $this->containerFormat < 0 || $this->containerFormat > 65535
+            || $this->flags < 0 || $this->flags > 4294967295
+            || $this->kdf < 0 || $this->kdf > 255
+            || $this->kdfOpslimit < 0 || $this->kdfOpslimit > 4294967295
+            || $this->kdfMemlimit < 0 || $this->kdfMemlimit > 4294967295
+        ) {
+            throw new \InvalidArgumentException('header integer field is out of range.');
+        }
         $pv = $this->producerVersion;
         if (strlen($pv) > 255) {
             throw new \InvalidArgumentException('producer_version too long.');
@@ -152,7 +170,11 @@ final class Header
         $tail = $off + 33;
         if ($headerSize > $tail + 2 && strlen($bytes) >= $tail + 2) {
             $hl = (int) \Mudrava\Migration\Support\Binary::scalar('v', substr($bytes, $tail, 2));
-            if ($hl > 0 && strlen($bytes) >= $tail + 2 + $hl) {
+            $hintEnd = $tail + 2 + $hl;
+            if ($hintEnd > $headerSize || strlen($bytes) < $hintEnd) {
+                throw new \RuntimeException('MUDRAVA_ARCHIVE_CORRUPT: hint exceeds header_size');
+            }
+            if ($hl > 0) {
                 $hint = substr($bytes, $tail + 2, $hl);
             }
         }
@@ -164,6 +186,12 @@ final class Header
      */
     public static function encodeContinuation(string $archiveUuid, int $partNumber): string
     {
+        if (strlen($archiveUuid) !== 16) {
+            throw new \InvalidArgumentException('archive_uuid must be exactly 16 bytes.');
+        }
+        if ($partNumber < 2 || $partNumber > 4294967295) {
+            throw new \InvalidArgumentException('continuation part number is out of range.');
+        }
         return self::MAGIC_CONT . $archiveUuid . pack('V', $partNumber);
     }
 
@@ -175,8 +203,11 @@ final class Header
         if (strlen($bytes) < 28 || substr($bytes, 0, 8) !== self::MAGIC_CONT) {
             throw new \RuntimeException('MUDRAVA_ARCHIVE_CORRUPT: bad continuation magic');
         }
-        $part = \Mudrava\Migration\Support\Binary::scalar('V', substr($bytes, 24, 4));
-        return ['archive_uuid' => substr($bytes, 8, 16), 'part_number' => (int) $part];
+        $part = (int) \Mudrava\Migration\Support\Binary::scalar('V', substr($bytes, 24, 4));
+        if ($part < 2) {
+            throw new \RuntimeException('MUDRAVA_ARCHIVE_CORRUPT: invalid continuation part number');
+        }
+        return ['archive_uuid' => substr($bytes, 8, 16), 'part_number' => $part];
     }
 
     public static function uuidHex(string $uuid): string

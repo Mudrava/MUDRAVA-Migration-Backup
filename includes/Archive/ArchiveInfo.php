@@ -19,6 +19,7 @@ use Mudrava\Migration\Compression\DeflateCodec;
 use Mudrava\Migration\Crypto\CryptoCapability;
 use Mudrava\Migration\Crypto\FrameCipher;
 use Mudrava\Migration\Crypto\KeyDerivation;
+use Mudrava\Migration\Filesystem\ArchivePath;
 
 defined('ABSPATH') || exit;
 
@@ -42,8 +43,9 @@ final class ArchiveInfo
             // show what is missing BEFORE the restore, not after.
             'software'   => [],
         ];
-        $fh = @fopen($basePath, 'rb');
-        if ($fh === false) {
+        try {
+            $fh = ArchivePath::openReadable($basePath);
+        } catch (\Throwable $error) {
             return $out;
         }
         try {
@@ -73,8 +75,10 @@ final class ArchiveInfo
                 // Reopen from byte 0: the first reader consumed the header
                 // without a cipher and cannot continue sealed.
                 fclose($fh);
-                $fh = @fopen($basePath, 'rb');
-                if ($fh === false) {
+                try {
+                    $fh = ArchivePath::openReadable($basePath);
+                } catch (\Throwable $error) {
+                    $fh = null;
                     return $out;
                 }
                 $reader = new FrameReader($fh, $codec, new FrameCipher($key, $header->noncePrefix, $stack));

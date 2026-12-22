@@ -22,7 +22,7 @@ final class JobRunnerCryptoSelectionTest extends TestCase
     public function testOpenSslArchiveUsesItsHeaderKdfEvenOnSodiumHost(): void
     {
         if (!CryptoCapability::supports(CryptoCapability::STACK_OPENSSL)) {
-            $this->markTestSkipped('OpenSSL AES-GCM is unavailable');
+            $this->fail('OpenSSL AES-GCM is unavailable');
         }
         $header = new Header(
             Header::CONTAINER_FORMAT,

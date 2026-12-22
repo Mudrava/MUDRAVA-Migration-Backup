@@ -16,6 +16,7 @@ namespace Mudrava\Migration\Http;
 
 use Mudrava\Migration\Migration\JobRunner;
 use Mudrava\Migration\Storage\SplitSetSource;
+use Mudrava\Migration\Filesystem\ArchivePath;
 use Mudrava\Migration\Support\Capabilities;
 use Mudrava\Migration\Support\Inventory;
 use Mudrava\Migration\Support\Paths;
@@ -325,7 +326,11 @@ final class RestApi
         $response = rest_ensure_response(self::publicJob($job));
         // Issue a restore-scoped token so ticks keep authenticating after the
         // restore replaces wp_usermeta (and thus the operator's session).
-        $token = RestoreToken::issue(get_current_user_id());
+        $token = RestoreToken::issue(
+            get_current_user_id(),
+            (string) $job['archive_id'],
+            JobRunner::KIND_IMPORT
+        );
         $response->data['restore_token'] = $token;
         return $response;
     }
@@ -372,28 +377,43 @@ final class RestApi
             if (!is_string($base) || !is_file($base)) {
                 continue;
             }
-            $inspect = SplitSetSource::inspect($base);
-            if ($inspect['found'] === 0) {
-                continue;
+            $archiveId = basename($base, '.mudrava');
+            try {
+                $inspect = SplitSetSource::inspect($base);
+                if ($inspect['found'] === 0) {
+                    continue;
+                }
+                $size = 0;
+                foreach ($inspect['parts'] as $p) {
+                    $size += (int) filesize($p);
+                }
+                $info = \Mudrava\Migration\Archive\ArchiveInfo::peek($base);
+                if (!empty($info['unreadable'])) {
+                    throw new \RuntimeException('MUDRAVA_ARCHIVE_CORRUPT: unreadable archive');
+                }
+                $out[] = [
+                    'archive_id' => $archiveId,
+                    'parts'      => $inspect['found'],
+                    'missing'    => $inspect['missing'],
+                    'bytes'      => $size,
+                    'encrypted'  => $info['encrypted'],
+                    'hint'       => $info['hint'],
+                    'source_url' => $info['source_url'],
+                    'mtime'      => (int) filemtime($base),
+                ];
+            } catch (\Throwable $error) {
+                $out[] = [
+                    'archive_id' => $archiveId,
+                    'parts'      => 0,
+                    'missing'    => [],
+                    'bytes'      => 0,
+                    'encrypted'  => null,
+                    'hint'       => '',
+                    'source_url' => '',
+                    'mtime'      => is_link($base) ? 0 : (int) @filemtime($base),
+                    'error'      => JobRunner::safeError($error),
+                ];
             }
-            $size = 0;
-            foreach ($inspect['parts'] as $p) {
-                $size += (int) filesize($p);
-            }
-            // Honest card metadata from the real header (and, when the
-            // archive is plaintext, its SITE_METADATA source URL). Cheap:
-            // a couple of small reads per part 1.
-            $info = \Mudrava\Migration\Archive\ArchiveInfo::peek($base);
-            $out[] = [
-                'archive_id' => basename($base, '.mudrava'),
-                'parts'      => $inspect['found'],
-                'missing'    => $inspect['missing'],
-                'bytes'      => $size,
-                'encrypted'  => $info['encrypted'],
-                'hint'       => $info['hint'],
-                'source_url' => $info['source_url'],
-                'mtime'      => (int) filemtime($base),
-            ];
         }
         usort($out, static fn (array $a, array $b) => $b['mtime'] <=> $a['mtime']);
         return rest_ensure_response(['archives' => $out]);
@@ -488,10 +508,11 @@ final class RestApi
         $paths = new Paths();
         $base = $paths->storageDir() . '/' . $archiveId . '.mudrava';
         $path = $part === 1 ? $base : sprintf('%s.part%04d', $base, $part);
-        if (!is_file($path)) {
+        if (!is_file($path) || is_link($path)) {
             return new \WP_REST_Response(['code' => 'MUDRAVA_ARCHIVE_NOT_FOUND'], 404);
         }
         try {
+            ArchivePath::assertReadable($path);
             self::streamArchivePart($path, $base, $part);
         } catch (\RuntimeException $error) {
             return new \WP_REST_Response(['code' => 'MUDRAVA_ARCHIVE_UNREADABLE'], 500);
@@ -501,10 +522,7 @@ final class RestApi
 
     private static function streamArchivePart(string $path, string $base, int $part): void
     {
-        $h = @fopen($path, 'rb');
-        if ($h === false) {
-            throw new \RuntimeException('MUDRAVA_ARCHIVE_UNREADABLE');
-        }
+        $h = ArchivePath::openReadable($path);
         nocache_headers();
         header('Content-Type: application/octet-stream');
         header(sprintf(
@@ -551,7 +569,10 @@ final class RestApi
 
     public static function finalizeUpload(\WP_REST_Request $req): \WP_REST_Response
     {
-        $result = ChunkUpload::finalize((string) $req->get_param('upload_id'));
+        $result = ChunkUpload::finalize(
+            (string) $req->get_param('upload_id'),
+            ChunkUpload::ASSEMBLY_BATCH_CHUNKS
+        );
         if (is_wp_error($result)) {
             return new \WP_REST_Response(['code' => $result->get_error_code()], 400);
         }

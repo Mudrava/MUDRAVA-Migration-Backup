@@ -48,20 +48,46 @@ final class RestoreToken
     }
 
     /**
-     * Issue a fresh token bound to a user id. Returns the hex secret handed
-     * to the browser; only its HMAC is written to disk.
+     * Issue a fresh token bound to a user id and optionally to an import job.
+     * Returns the hex secret handed to the browser; only its HMAC and scope
+     * metadata are written to disk.
      */
-    public static function issue(int $userId): string
+    public static function issue(int $userId, string $archiveId = '', string $kind = ''): string
     {
+        if (($archiveId === '') !== ($kind === '')) {
+            throw new \InvalidArgumentException('archive id and job kind must be provided together');
+        }
+        if ($kind !== '' && !in_array($kind, ['import', 'export'], true)) {
+            throw new \InvalidArgumentException('invalid job kind');
+        }
+        if ($archiveId !== '' && preg_match('/^[a-z0-9_-]+$/D', $archiveId) !== 1) {
+            throw new \InvalidArgumentException('invalid archive id');
+        }
         // Guarantee the protected storage exists before writing the token.
         (new Paths())->ensureStorage();
         $raw = random_bytes(32);
-        $body = $userId . "\n" . time() . "\n" . hash_hmac('sha256', $raw, self::HMAC_KEY);
+        $body = $userId . "\n" . time() . "\n" . hash_hmac('sha256', $raw, self::hmacKey());
+        if ($archiveId !== '') {
+            $body .= "\n" . $kind . "\n" . $archiveId;
+        }
         $path = self::path();
-        if (@file_put_contents($path, $body) === false) {
+        $temporary = @tempnam(dirname($path), '.restore-token-');
+        if ($temporary === false) {
             throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: cannot write restore token');
         }
-        @chmod($path, 0600);
+        try {
+            if (
+                @file_put_contents($temporary, $body, LOCK_EX) !== strlen($body)
+                || !@chmod($temporary, 0600)
+                || !@rename($temporary, $path)
+            ) {
+                throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: cannot write restore token');
+            }
+        } finally {
+            if (is_file($temporary)) {
+                @unlink($temporary);
+            }
+        }
         return bin2hex($raw);
     }
 
@@ -69,7 +95,7 @@ final class RestoreToken
      * Verify a presented token. Returns the bound user id, or null when the
      * token is absent, malformed, expired, or does not match.
      */
-    public static function verify(?string $rawHex): ?int
+    public static function verify(?string $rawHex, string $archiveId = '', string $kind = ''): ?int
     {
         if ($rawHex === null || $rawHex === '' || strlen($rawHex) !== 64) {
             return null;
@@ -87,21 +113,58 @@ final class RestoreToken
             return null;
         }
         $parts = explode("\n", $body);
-        if (count($parts) !== 3) {
+        $storedKind = '';
+        $storedArchive = '';
+        if (count($parts) === 3) {
+            [$userId, $createdAt, $stored] = $parts;
+        } elseif (count($parts) === 5) {
+            [$userId, $createdAt, $stored, $storedKind, $storedArchive] = $parts;
+        } else {
             return null;
         }
-        [$userId, $createdAt, $stored] = $parts;
         if (!ctype_digit($userId) || !ctype_digit($createdAt)) {
             return null;
         }
-        if (time() - (int) $createdAt > self::TTL) {
+        if ($storedKind !== '' && !in_array($storedKind, ['import', 'export'], true)) {
             return null;
         }
-        $candidate = hash_hmac('sha256', $raw, self::HMAC_KEY);
-        if (!hash_equals($stored, $candidate)) {
+        if ($storedArchive !== '' && preg_match('/^[a-z0-9_-]+$/D', $storedArchive) !== 1) {
+            return null;
+        }
+        $now = time();
+        if ((int) $createdAt > $now + 60 || $now - (int) $createdAt > self::TTL) {
+            return null;
+        }
+        if ($archiveId !== '' || $kind !== '') {
+            if ($storedKind === '' && $storedArchive === '') {
+                if ($kind !== 'import' || $archiveId === '') {
+                    return null;
+                }
+            } elseif (!hash_equals($storedKind, $kind) || !hash_equals($storedArchive, $archiveId)) {
+                return null;
+            }
+        }
+        $candidate = hash_hmac('sha256', $raw, self::hmacKey());
+        $valid = hash_equals($stored, $candidate);
+        if (!$valid && function_exists('wp_salt')) {
+            $legacy = hash_hmac('sha256', $raw, self::HMAC_KEY);
+            $valid = hash_equals($stored, $legacy);
+        }
+        if (!$valid) {
             return null;
         }
         return (int) $userId;
+    }
+
+    private static function hmacKey(): string
+    {
+        if (function_exists('wp_salt')) {
+            $key = wp_salt('auth');
+            if (is_string($key) && $key !== '') {
+                return $key;
+            }
+        }
+        return self::HMAC_KEY;
     }
 
     /** Read the token from the current request header, if present. */
@@ -140,8 +203,28 @@ final class RestoreToken
         if (!self::isTickRequest()) {
             return $user;
         }
-        $uid = self::verify(self::fromRequest());
-        return $uid === null ? $user : $uid;
+        $job = \Mudrava\Migration\Migration\JobRunner::load();
+        if (is_array($job)) {
+            $archiveId = (string) ($job['archive_id'] ?? '');
+            if (
+                ($job['kind'] ?? '') === 'import'
+                && ($job['state'] ?? '') === 'rolling_back'
+                && !empty($job['failed_archive_id'])
+            ) {
+                $archiveId = (string) $job['failed_archive_id'];
+            }
+            $uid = self::verify(
+                self::fromRequest(),
+                $archiveId,
+                (string) ($job['kind'] ?? '')
+            );
+        } else {
+            $uid = self::verify(self::fromRequest());
+        }
+        if ($uid === null || (function_exists('get_userdata') && !get_userdata($uid))) {
+            return $user;
+        }
+        return $uid;
     }
 
     private static function isTickRequest(): bool

@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 // one full migration flow per run, single worker, generous timeouts for
 // shared-CI container startup.
 export default defineConfig({
-    testDir: './tests/e2e',
+    testDir: './tests/E2E',
     timeout: 240_000,
     expect: { timeout: 180_000 },
     fullyParallel: false,

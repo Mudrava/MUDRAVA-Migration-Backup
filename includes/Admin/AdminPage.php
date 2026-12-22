@@ -498,6 +498,7 @@ final class AdminPage
                 </div>
                 <input type="file" id="mudrava-file" multiple accept=".mudrava,.mudrava.part*">
                 <p id="mudrava-file-names" class="description" aria-live="polite"></p>
+                <p id="mudrava-existing-archive" class="mudrava-notice mudrava-notice-ok" aria-live="polite" hidden></p>
                 <?php // Honest refusal: why the picked files are not a restorable set (missing parts etc.). ?>
                 <div id="mudrava-import-hold" class="mudrava-notice mudrava-notice-danger" hidden aria-live="assertive"></div>
                 <div id="mudrava-restore-point" class="mudrava-notice" hidden></div>
@@ -630,9 +631,7 @@ final class AdminPage
                 <div id="mudrava-panel-<?php echo esc_attr($addon_slug); ?>" class="mudrava-panel mudrava-card"
                      role="tabpanel" aria-labelledby="mudrava-tab-<?php echo esc_attr($addon_slug); ?>"
                      <?php echo $tab_slug === $addon_slug ? '' : 'hidden'; ?>>
-                    <?php
-                    \Mudrava\Migration\Integration\AdminPanels::render($addon_slug);
-                    ?>
+                    <?php \Mudrava\Migration\Integration\AdminPanels::render($addon_slug); ?>
                 </div>
             <?php endforeach; ?>
             <div id="mudrava-panel-environment" class="mudrava-panel mudrava-card"

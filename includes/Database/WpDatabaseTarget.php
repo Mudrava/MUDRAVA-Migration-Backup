@@ -46,12 +46,20 @@ final class WpDatabaseTarget implements DatabaseTarget
         if ($this->journal !== null) {
             $this->journal->recordTable($table);
         }
-        $this->wpdb->query('SET FOREIGN_KEY_CHECKS = 0');
-        $this->wpdb->query('DROP TABLE IF EXISTS `' . $table . '`');
-        $result = $this->wpdb->query($schemaSql);
-        $this->wpdb->query('SET FOREIGN_KEY_CHECKS = 1');
-        if ($result === false) {
-            throw new \RuntimeException('MUDRAVA_DB_ERROR: create failed for ' . $table . ': ' . $this->wpdb->last_error);
+        try {
+            if ($this->wpdb->query('SET FOREIGN_KEY_CHECKS = 0') === false) {
+                throw new \RuntimeException('MUDRAVA_DB_ERROR: cannot disable foreign key checks');
+            }
+            $dropped = $this->wpdb->query('DROP TABLE IF EXISTS `' . $table . '`');
+            if ($dropped === false) {
+                throw new \RuntimeException('MUDRAVA_DB_ERROR: drop failed for ' . $table . ': ' . $this->wpdb->last_error);
+            }
+            $result = $this->wpdb->query($schemaSql);
+            if ($result === false) {
+                throw new \RuntimeException('MUDRAVA_DB_ERROR: create failed for ' . $table . ': ' . $this->wpdb->last_error);
+            }
+        } finally {
+            $this->wpdb->query('SET FOREIGN_KEY_CHECKS = 1');
         }
     }
 

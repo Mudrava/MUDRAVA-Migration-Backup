@@ -73,7 +73,7 @@ final class WpFileInventoryTest extends TestCase
     public function testSpecialFileIsRejectedInsteadOfSilentlySkipped(): void
     {
         if (!function_exists('posix_mkfifo')) {
-            $this->markTestSkipped('POSIX FIFO support unavailable');
+            $this->fail('POSIX FIFO support unavailable');
         }
         $root = $GLOBALS['MUDRAVA_TEST_TMP'] . '/inventory-fifo-' . uniqid();
         mkdir($root);

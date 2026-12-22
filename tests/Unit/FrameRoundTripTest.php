@@ -199,7 +199,7 @@ final class FrameRoundTripTest extends TestCase
     {
         $cap = CryptoCapability::detect();
         if ($cap->stack !== CryptoCapability::STACK_SODIUM) {
-            $this->markTestSkipped('sodium required');
+            $this->fail('sodium required');
         }
         $params = KeyDerivation::parameters($cap);
         $key = KeyDerivation::derive('correct horse battery staple', $params['kdf'], $params['opslimit'], $params['memlimit'], $params['salt']);
@@ -236,7 +236,7 @@ final class FrameRoundTripTest extends TestCase
     {
         $cap = CryptoCapability::detect();
         if ($cap->stack !== CryptoCapability::STACK_SODIUM) {
-            $this->markTestSkipped('sodium required');
+            $this->fail('sodium required');
         }
         $params = KeyDerivation::parameters($cap);
         $key = KeyDerivation::derive('right-password', $params['kdf'], $params['opslimit'], $params['memlimit'], $params['salt']);
@@ -494,7 +494,7 @@ final class FrameRoundTripTest extends TestCase
 
         $cap = CryptoCapability::detect();
         if (!$cap->available) {
-            return;
+            $this->fail('No supported encryption backend');
         }
         $params = KeyDerivation::parameters($cap);
         $key = KeyDerivation::derive('reader-key', $params['kdf'], $params['opslimit'], $params['memlimit'], $params['salt']);

@@ -64,7 +64,7 @@ final class ArchiveInfoTest extends TestCase
     public function testOpenSslArchiveUsesHeaderStackOnSodiumCapableHost(): void
     {
         if (!CryptoCapability::supports(CryptoCapability::STACK_OPENSSL)) {
-            $this->markTestSkipped('OpenSSL AES-GCM is unavailable');
+            $this->fail('OpenSSL AES-GCM is unavailable');
         }
         $path = $this->tmp . '/openssl.mudrava';
         $salt = random_bytes(16);
@@ -95,7 +95,7 @@ final class ArchiveInfoTest extends TestCase
     public function testEncryptedArchiveWithoutPasswordOnlyExposesPublicHint(): void
     {
         if (!CryptoCapability::supports(CryptoCapability::STACK_OPENSSL)) {
-            $this->markTestSkipped('OpenSSL AES-GCM is unavailable');
+            $this->fail('OpenSSL AES-GCM is unavailable');
         }
         $path = $this->tmp . '/sealed.mudrava';
         $salt = random_bytes(16);

@@ -122,4 +122,48 @@ final class PathGuard
         }
         return true;
     }
+
+    /**
+     * Validate a symlink target relative to the link's own directory and
+     * reject any symlink component that could lead outside the root.
+     */
+    public static function symlinkTargetSafeForPath(string $root, string $relativePath, string $target): bool
+    {
+        if (!self::symlinkTargetSafe($root, $target)) {
+            return false;
+        }
+        try {
+            $safeRelative = self::normalize($relativePath);
+        } catch (\RuntimeException $error) {
+            return false;
+        }
+        if ($root === '') {
+            return true;
+        }
+        $rootReal = realpath($root);
+        if ($rootReal === false) {
+            return false;
+        }
+        $parent = dirname($safeRelative);
+        $parentRelative = $parent === '.' ? '' : $parent;
+        $targetRelative = ($parentRelative === '' ? '' : $parentRelative . '/') . $target;
+        try {
+            $targetRelative = self::normalize($targetRelative);
+        } catch (\RuntimeException $error) {
+            return false;
+        }
+        $probe = $rootReal;
+        foreach (explode('/', $targetRelative) as $segment) {
+            $probe .= '/' . $segment;
+            if (is_link($probe)) {
+                return false;
+            }
+        }
+        try {
+            $resolved = self::resolveInside($rootReal, $targetRelative);
+        } catch (\RuntimeException $error) {
+            return false;
+        }
+        return $resolved === $rootReal || strpos($resolved, $rootReal . '/') === 0;
+    }
 }

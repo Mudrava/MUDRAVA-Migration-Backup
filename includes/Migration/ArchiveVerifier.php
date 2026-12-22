@@ -67,7 +67,7 @@ final class ArchiveVerifier
     /** @var bool Older in-flight checkpoints did not record this counter. */
     private $logicalBytesKnown = true;
 
-    /** @var callable|null fn(string,bool):void */
+    /** @var callable|null fn(string,bool,?string):void */
     private $pathValidator;
 
     /**
@@ -227,7 +227,7 @@ final class ArchiveVerifier
                 }
                 $isSymlink = ($data['type'] ?? 'file') === 'symlink';
                 if ($this->pathValidator !== null) {
-                    ($this->pathValidator)($data['path'], $isSymlink);
+                    ($this->pathValidator)($data['path'], $isSymlink, (string) ($data['target'] ?? ''));
                 }
                 $this->phase = 'files';
                 $this->fileOpen = !$isSymlink;

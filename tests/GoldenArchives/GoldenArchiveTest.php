@@ -41,7 +41,7 @@ final class GoldenArchiveTest extends TestCase
     public function testFixtureDecodesToExpectedFrames(): void
     {
         if (!is_file(self::FIXTURE)) {
-            $this->markTestSkipped('fixture not generated yet');
+            $this->fail('fixture not generated yet');
         }
         $stream = fopen(self::FIXTURE, 'rb');
         $reader = new FrameReader($stream, new DeflateCodec());

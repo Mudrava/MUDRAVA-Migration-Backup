@@ -358,7 +358,7 @@ final class StaleJobGuardTest extends TestCase
     public function testMissingPasswordAfterVerificationKeepsImportResumable(): void
     {
         if (!CryptoCapability::supports(CryptoCapability::STACK_OPENSSL)) {
-            $this->markTestSkipped('OpenSSL AES-GCM is unavailable');
+            $this->fail('OpenSSL AES-GCM is unavailable');
         }
         $salt = random_bytes(16);
         $nonce = random_bytes(8);

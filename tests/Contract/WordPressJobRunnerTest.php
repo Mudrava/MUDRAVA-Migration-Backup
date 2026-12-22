@@ -104,7 +104,7 @@ final class WordPressJobRunnerTest extends TestCase
     {
         $capability = CryptoCapability::detect();
         if (!$capability->available) {
-            $this->markTestSkipped('No supported encryption backend');
+            $this->fail('No supported encryption backend');
         }
         $password = 'correct horse battery staple';
         $export = JobRunner::startExportJob([

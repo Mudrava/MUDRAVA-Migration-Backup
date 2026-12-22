@@ -15,6 +15,7 @@ namespace Mudrava\Migration\Storage;
 
 use Mudrava\Migration\Archive\Checkpoint;
 use Mudrava\Migration\Archive\Manifest;
+use Mudrava\Migration\Filesystem\ArchivePath;
 
 // phpcs:disable WordPress.WP.AlternativeFunctions -- Protected binary archives require seekable native streams and atomic file operations.
 // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exceptions are reduced to safe codes at the REST boundary.
@@ -44,10 +45,7 @@ final class LocalFileSink implements BackupSink
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
             throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: cannot create ' . $dir);
         }
-        $handle = @fopen($this->basePath, 'wb');
-        if ($handle === false) {
-            throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: cannot open ' . $this->basePath);
-        }
+        $handle = ArchivePath::openForWrite($this->basePath, true);
         $this->handle = $handle;
         $this->part = 1;
         $this->bytes = 0;
@@ -97,10 +95,7 @@ final class LocalFileSink implements BackupSink
         $this->close();
         $this->part++;
         $path = sprintf('%s.part%04d', $this->basePath, $this->part);
-        $handle = @fopen($path, 'wb');
-        if ($handle === false) {
-            throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: cannot open ' . $path);
-        }
+        $handle = ArchivePath::openForWrite($path, true);
         $this->handle = $handle;
     }
 

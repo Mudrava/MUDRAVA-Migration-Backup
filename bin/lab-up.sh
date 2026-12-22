@@ -30,17 +30,15 @@ wait_http "http://localhost:8082"
 
 seed_site() {
   local svc="$1" url="$2" title="$3"
-  if ! docker compose exec -T "$svc" wp core is-installed --allow-root >/dev/null 2>&1; then
+  if ! docker compose exec -T "$svc" wp core is-installed --url="$url" --allow-root >/dev/null 2>&1; then
     docker compose exec -T "$svc" wp core install \
       --url="$url" --title="$title" --admin_user=admin \
       --admin_password="$WP_ADMIN_PASS" --admin_email=admin@example.test --skip-email --allow-root
   fi
-  # Activation creates private storage outside the docroot. Run it as the
-  # same user as Apache, including on repeat runs with an older root-owned
-  # lab storage directory.
+  # Activation can create private storage as root through WP-CLI. Fix only
+  # storage directories, never the bind mounted plugin or the whole docroot.
   docker compose exec -T "$svc" bash -c '
-    chown -R www-data:www-data .
-    for dir in /var/www/mudrava-backups-*; do
+    for dir in /var/www/mudrava-backups-* /tmp/mudrava-backups-* wp-content/mudrava-backups wp-content/uploads; do
       if [ -d "$dir" ]; then chown -R www-data:www-data "$dir"; fi
     done
   '

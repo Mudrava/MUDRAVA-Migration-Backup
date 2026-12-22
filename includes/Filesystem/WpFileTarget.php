@@ -351,7 +351,7 @@ final class WpFileTarget implements FileTarget
 
     public function makeSymlink(string $relativePath, string $target): void
     {
-        if (!PathGuard::symlinkTargetSafe($this->root, $target)) {
+        if (!PathGuard::symlinkTargetSafeForPath($this->root, $relativePath, $target)) {
             throw new \RuntimeException('MUDRAVA_PATH_UNSAFE: unsafe symlink target');
         }
         $full = PathGuard::resolveDestinationInside($this->root, $relativePath);

@@ -1,6 +1,24 @@
-# MUDRAVA Migration & Backup
+<p align="center">
+  <a href="https://wordpress.org/plugins/mudrava-migration-backup/">
+    <img src="wordpress-org/assets/banner-1544x500.png" alt="MUDRAVA Migration & Backup" />
+  </a>
+</p>
 
-MUDRAVA Migration & Backup moves a WordPress site to another host or domain. It creates portable `.mudrava` archives and restores them without an account or an external migration service.
+<h1 align="center">MUDRAVA Migration & Backup</h1>
+
+<p align="center">
+  Portable WordPress migration, backup and restore with resumable archives, optional encryption, split files and database cleanup.
+</p>
+
+<p align="center">
+  <a href="https://wordpress.org/plugins/mudrava-migration-backup/"><img src="https://img.shields.io/wordpress/plugin/v/mudrava-migration-backup" alt="WordPress plugin version"></a>
+  <a href="https://wordpress.org/plugins/mudrava-migration-backup/"><img src="https://img.shields.io/wordpress/plugin/dt/mudrava-migration-backup" alt="WordPress plugin downloads"></a>
+  <a href="https://wordpress.org/plugins/mudrava-migration-backup/"><img src="https://img.shields.io/badge/WordPress-6.0%2B-blue?logo=wordpress" alt="WordPress 6.0+"></a>
+  <img src="https://img.shields.io/badge/Tested%20up%20to-WordPress%207.2-21759B?logo=wordpress&logoColor=white" alt="Tested up to WordPress 7.2">
+  <a href="https://www.php.net/"><img src="https://img.shields.io/badge/PHP-7.4%2B-777BB4?logo=php&logoColor=white" alt="PHP 7.4+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv2-green" alt="GPL-2.0-or-later"></a>
+  <a href="https://mudrava.com/en/"><img src="https://img.shields.io/badge/by-MUDRAVA-021D69" alt="MUDRAVA"></a>
+</p>
 
 ## Features
 

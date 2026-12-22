@@ -196,6 +196,72 @@ final class RestApiBoundaryTest extends TestCase
         }
     }
 
+    public function testArchiveListIsolatesDamagedArchive(): void
+    {
+        $goodId = 'rest-good-' . bin2hex(random_bytes(4));
+        $badId = 'rest-bad-' . bin2hex(random_bytes(4));
+        $goodPath = $this->createArchive($goodId);
+        $badPath = (new Paths())->ensureStorage() . '/' . $badId . '.mudrava';
+        file_put_contents($badPath, 'not an archive');
+        try {
+            $data = RestApi::archives()->get_data();
+            $entries = [];
+            foreach ($data['archives'] as $entry) {
+                $entries[$entry['archive_id']] = $entry;
+            }
+            $this->assertArrayHasKey($goodId, $entries);
+            $this->assertArrayHasKey($badId, $entries);
+            $this->assertSame('https://source.test', $entries[$goodId]['source_url']);
+            $this->assertSame(0, $entries[$badId]['parts']);
+            $this->assertNotEmpty($entries[$badId]['error']);
+        } finally {
+            @unlink($goodPath);
+            @unlink($badPath);
+        }
+    }
+
+    public function testEnvironmentDiffReportsMissingOlderPluginsAndTheme(): void
+    {
+        $GLOBALS['MUDRAVA_STUB_PLUGINS'] = [
+            'local/local.php' => ['Name' => 'Local', 'Version' => '1.0'],
+        ];
+        $GLOBALS['MUDRAVA_STUB_THEME'] = ['Name' => 'Local Theme', 'Version' => '1.0'];
+        try {
+            $diff = RestApi::environmentDiff([
+                'plugins' => [
+                    'missing/missing.php' => ['name' => 'Missing', 'version' => '2.0'],
+                    'local/local.php' => ['name' => 'Local', 'version' => '2.0'],
+                ],
+                'theme' => ['name' => 'Source Theme', 'version' => '2.0'],
+            ]);
+            self::assertSame('missing/missing.php', $diff['missing'][0]['path']);
+            self::assertSame('local/local.php', $diff['older'][0]['path']);
+            self::assertSame('1.0', $diff['older'][0]['installed']);
+            self::assertSame('Source Theme 2.0', $diff['theme']['source']);
+            self::assertSame('Local Theme 1.0', $diff['theme']['installed']);
+        } finally {
+            $GLOBALS['MUDRAVA_STUB_PLUGINS'] = [];
+            $GLOBALS['MUDRAVA_STUB_THEME'] = [];
+        }
+    }
+
+    public function testDownloadRejectsSymlinkArchive(): void
+    {
+        $id = 'download-link-' . bin2hex(random_bytes(4));
+        $outside = $GLOBALS['MUDRAVA_TEST_TMP'] . '/download-outside-' . uniqid();
+        $base = (new Paths())->ensureStorage() . '/' . $id . '.mudrava';
+        file_put_contents($outside, 'secret');
+        symlink($outside, $base);
+        try {
+            $response = RestApi::downloadArchive(new \WP_REST_Request(['archive_id' => $id, 'part' => 1]));
+            self::assertSame(404, $response->get_status());
+            self::assertSame('MUDRAVA_ARCHIVE_NOT_FOUND', $response->get_data()['code']);
+        } finally {
+            @unlink($base);
+            @unlink($outside);
+        }
+    }
+
     public function testChunkUploadWrappersExposeProgressAndTypedErrors(): void
     {
         $id = 'rest-upload-' . bin2hex(random_bytes(4));

@@ -33,6 +33,7 @@ use Mudrava\Migration\Crypto\FrameCipher;
 use Mudrava\Migration\Crypto\KeyDerivation;
 use Mudrava\Migration\Database\WpDatabaseSource;
 use Mudrava\Migration\Database\WpDatabaseTarget;
+use Mudrava\Migration\Filesystem\PathGuard;
 use Mudrava\Migration\Filesystem\WpFileInventory;
 use Mudrava\Migration\Filesystem\WpFileTarget;
 use Mudrava\Migration\Plugin;
@@ -482,13 +483,23 @@ final class JobRunner
             $verifier = new ArchiveVerifier(
                 $reader,
                 $checkpoint,
-                static function (string $path, bool $symlink) use ($fileTarget): void {
+                static function (string $path, bool $symlink, ?string $target = null) use ($fileTarget): void {
                     // Importer deliberately skips the currently executing
                     // plugin even for historical archives that contain it.
                     if (ProtectedDirectories::contains($path, $fileTarget->root())) {
                         return;
                     }
                     $fileTarget->assertPathWritable($path, $symlink);
+                    if (
+                        $symlink
+                        && !PathGuard::symlinkTargetSafeForPath(
+                            $fileTarget->root(),
+                            $path,
+                            (string) $target
+                        )
+                    ) {
+                        throw new \RuntimeException('MUDRAVA_PATH_UNSAFE: invalid symlink target');
+                    }
                 }
             );
             $verified = $verifier->step(microtime(true) + self::TICK_BUDGET);
@@ -948,7 +959,7 @@ final class JobRunner
         $host = (string) preg_replace('/^www-/', '', $host);
         $host = trim((string) substr($host, 0, 40), '-');
         $slug = $host !== '' ? $host . '-' : '';
-        return 'backup-' . $slug . gmdate('Ymd-His') . '-' . strtolower(wp_generate_password(6, false));
+        return 'backup-' . $slug . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(6));
     }
 
     /**

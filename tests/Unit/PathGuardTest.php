@@ -77,6 +77,38 @@ final class PathGuardTest extends TestCase
         PathGuard::resolveDestinationInside($GLOBALS['MUDRAVA_TEST_TMP'] . '/missing-destination-root', 'file.txt');
     }
 
+    public function testPathAwareSymlinkTargetRejectsEscapingComponent(): void
+    {
+        $root = $GLOBALS['MUDRAVA_TEST_TMP'] . '/guard-target-' . uniqid();
+        $outside = $GLOBALS['MUDRAVA_TEST_TMP'] . '/guard-target-outside-' . uniqid();
+        mkdir($root . '/dir', 0777, true);
+        mkdir($outside);
+        symlink($outside, $root . '/dir/escape');
+        try {
+            $this->assertFalse(PathGuard::symlinkTargetSafeForPath($root, 'dir/link', 'escape/file.txt'));
+            $this->assertTrue(PathGuard::symlinkTargetSafeForPath($root, 'dir/link', 'file.txt'));
+        } finally {
+            unlink($root . '/dir/escape');
+            rmdir($root . '/dir');
+            rmdir($root);
+            rmdir($outside);
+        }
+    }
+
+    public function testPathAwareSymlinkTargetRejectsBrokenLinkComponent(): void
+    {
+        $root = $GLOBALS['MUDRAVA_TEST_TMP'] . '/guard-broken-' . uniqid();
+        mkdir($root . '/dir', 0777, true);
+        symlink($root . '/missing-outside', $root . '/dir/escape');
+        try {
+            $this->assertFalse(PathGuard::symlinkTargetSafeForPath($root, 'dir/link', 'escape/file.txt'));
+        } finally {
+            unlink($root . '/dir/escape');
+            rmdir($root . '/dir');
+            rmdir($root);
+        }
+    }
+
     /** @dataProvider symlinkTargets */
     public function testSymlinkTargetPolicy(string $target, bool $safe): void
     {

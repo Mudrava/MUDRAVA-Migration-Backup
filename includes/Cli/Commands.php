@@ -25,6 +25,7 @@ declare(strict_types=1);
 
 namespace Mudrava\Migration\Cli;
 
+use Mudrava\Migration\Filesystem\ArchivePath;
 use Mudrava\Migration\Http\RestApi;
 use Mudrava\Migration\Migration\ImportOps;
 use Mudrava\Migration\Migration\JobRunner;
@@ -302,7 +303,7 @@ final class Commands
         $archiveId = $this->archiveIdArg((string) ($args[0] ?? ''));
         $paths = new Paths();
         $base = $paths->storageDir() . '/' . $archiveId . '.mudrava';
-        if (!is_file($base)) {
+        if (!is_file($base) || is_link($base)) {
             \WP_CLI::error('MUDRAVA_ARCHIVE_NOT_FOUND: ' . $archiveId);
         }
         $password = isset($assoc['password']) ? (string) $assoc['password'] : null;
@@ -423,40 +424,79 @@ final class Commands
         if (preg_match('/^[a-z0-9\-_]+$/', $archiveId) !== 1) {
             \WP_CLI::error('MUDRAVA_PATH_UNSAFE: archive name must be [A-Za-z0-9_-]+.mudrava');
         }
+        ArchivePath::assertReadable($source);
+        $inspect = \Mudrava\Migration\Storage\SplitSetSource::inspect($source);
+        if ($inspect['missing'] !== []) {
+            \WP_CLI::error('MUDRAVA_SET_INCOMPLETE: source archive set has missing or unsafe parts');
+        }
+        if (is_file($source . '.part0001') || is_link($source . '.part0001')) {
+            \WP_CLI::error('MUDRAVA_SET_INCOMPLETE: foreign part0001 is not allowed');
+        }
         $paths = new Paths();
         $dir = $paths->ensureStorage();
         $base = $dir . '/' . $archiveId . '.mudrava';
-        if (is_file($base)) {
+        if (file_exists($base) || is_link($base)) {
             \WP_CLI::error('MUDRAVA_ARCHIVE_CHANGED: ' . $archiveId . '.mudrava already exists in private storage; delete or rename it first');
-        }
-        if (@rename($source, $base) !== true) {
-            if (!@copy($source, $base)) {
-                \WP_CLI::error('MUDRAVA_PERMISSION_DENIED: could not stage ' . $name . ' into private storage');
-            }
         }
         $part = 2;
         $staged = 0;
-        // Split parts are numbered from 0002; part 1 is the base file itself.
-        while (is_file(sprintf('%s.part%04d', $source, $part))) {
-            $from = sprintf('%s.part%04d', $source, $part);
-            $to = sprintf('%s.part%04d', $base, $part);
-            if (@rename($from, $to) !== true && !@copy($from, $to)) {
-                \WP_CLI::error('MUDRAVA_PERMISSION_DENIED: could not stage part ' . $part);
+        $created = [];
+        try {
+            $this->stageCopy($source, $base);
+            $created[] = $base;
+            // Split parts are numbered from 0002; part 1 is the base file itself.
+            while (is_file(sprintf('%s.part%04d', $source, $part)) || is_link(sprintf('%s.part%04d', $source, $part))) {
+                $from = sprintf('%s.part%04d', $source, $part);
+                $to = sprintf('%s.part%04d', $base, $part);
+                if (file_exists($to) || is_link($to)) {
+                    \WP_CLI::error('MUDRAVA_ARCHIVE_CHANGED: destination part already exists: ' . $part);
+                }
+                $this->stageCopy($from, $to);
+                $created[] = $to;
+                $staged++;
+                $part++;
             }
-            $staged++;
-            $part++;
-        }
-        $stray = glob(sprintf('%s.part[0-9][0-9][0-9][0-9]', $source));
-        if (is_array($stray) && $stray !== []) {
-            \WP_CLI::error(sprintf(
-                'MUDRAVA_SET_INCOMPLETE: part(s) next to %s stop at 000%d but %d part file(s) exist; the set on disk has a gap',
-                $name,
-                $part - 1,
-                count($stray)
-            ));
+        } catch (\Throwable $error) {
+            foreach ($created as $path) {
+                @unlink($path);
+            }
+            throw $error;
         }
         \WP_CLI::log(sprintf('staged %s (+%d part%s) into private storage', $name, $staged, $staged === 1 ? '' : 's'));
         return $archiveId;
+    }
+
+    private function stageCopy(string $source, string $destination): void
+    {
+        if (file_exists($destination) || is_link($destination)) {
+            \WP_CLI::error('MUDRAVA_ARCHIVE_CHANGED: staging destination already exists');
+        }
+        ArchivePath::assertReadable($source);
+        $in = ArchivePath::openReadable($source);
+        $out = null;
+        try {
+            $out = ArchivePath::openForWrite($destination, true, false, true);
+            $expected = (int) filesize($source);
+            $copied = stream_copy_to_stream($in, $out);
+            if ($copied !== $expected || !fflush($out)) {
+                throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: could not stage archive');
+            }
+        } catch (\Throwable $error) {
+            if (is_resource($out)) {
+                fclose($out);
+            }
+            if ($out !== null) {
+                @unlink($destination);
+            }
+            throw $error;
+        } finally {
+            if (is_resource($in)) {
+                fclose($in);
+            }
+            if (is_resource($out)) {
+                fclose($out);
+            }
+        }
     }
 
     /**
@@ -493,7 +533,11 @@ final class Commands
     {
         $start = time();
         while (true) {
-            $job = JobRunner::tick($password);
+            try {
+                $job = JobRunner::tick($password);
+            } catch (\Throwable $error) {
+                \WP_CLI::error(JobRunner::safeError($error));
+            }
             $state = (string) ($job['state'] ?? '');
             if ($state === 'failed') {
                 if (!$quiet) {

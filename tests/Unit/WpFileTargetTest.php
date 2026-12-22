@@ -483,6 +483,32 @@ final class WpFileTargetTest extends TestCase
         }
     }
 
+    public function testSymlinkTargetCannotUseExistingEscapingLink(): void
+    {
+        $root = $GLOBALS['MUDRAVA_TEST_TMP'] . '/target-link-' . uniqid();
+        $outside = $GLOBALS['MUDRAVA_TEST_TMP'] . '/target-link-outside-' . uniqid();
+        mkdir($root . '/dir', 0777, true);
+        mkdir($outside);
+        symlink($outside, $root . '/dir/escape');
+        try {
+            $target = new WpFileTarget($root);
+            try {
+                $target->makeSymlink('dir/link', 'escape/file.txt');
+                $this->fail('symlink through an escaping component must fail');
+            } catch (\RuntimeException $error) {
+                $this->assertStringContainsString('unsafe symlink target', $error->getMessage());
+            }
+            $this->assertFalse(is_link($root . '/dir/link'));
+        } finally {
+            @unlink($root . '/dir/link');
+            @unlink($root . '/dir/link.mudrava-tmp');
+            unlink($root . '/dir/escape');
+            rmdir($root . '/dir');
+            rmdir($root);
+            rmdir($outside);
+        }
+    }
+
     public function testEndingBeforeBeginningIsANoop(): void
     {
         $target = new WpFileTarget($GLOBALS['MUDRAVA_TEST_TMP']);

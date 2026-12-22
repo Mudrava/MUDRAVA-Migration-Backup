@@ -233,6 +233,8 @@ final class ValueTransformer
                         'changed' => $inner['changed'],
                     ];
                 }
+                $this->parseFailures++;
+                return ['node' => ['type' => 's', 'bytes' => $bytes], 'changed' => false];
             }
             if ($this->containsSearch($bytes)) {
                 return [

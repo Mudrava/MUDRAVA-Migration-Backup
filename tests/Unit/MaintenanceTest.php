@@ -32,6 +32,10 @@ final class FakeMaintenanceDb extends \wpdb
     public $options = [];
     /** @var list<string> */
     public $deletes = [];
+    /** @var bool */
+    public $failPostsDelete = false;
+    /** @var string */
+    public $failDeletePattern = '';
 
     public function get_var($sql)
     {
@@ -107,7 +111,7 @@ final class FakeMaintenanceDb extends \wpdb
             }
             return $ids;
         }
-        if (strpos($sql, 'SELECT meta_id FROM') !== false) {
+        if (strpos($sql, 'SELECT pm.meta_id FROM') !== false || strpos($sql, 'SELECT meta_id FROM') !== false) {
             return array_slice(array_map('strval', $this->orphanMetaIds()), 0, $limit);
         }
         if (strpos($sql, 'SELECT o.option_name FROM') !== false) {
@@ -123,6 +127,14 @@ final class FakeMaintenanceDb extends \wpdb
     {
         $sql = (string) $sql;
         $this->deletes[] = $sql;
+        if ($this->failPostsDelete && strpos($sql, 'DELETE FROM wp_posts') === 0) {
+            $this->last_error = 'denied';
+            return false;
+        }
+        if ($this->failDeletePattern !== '' && strpos($sql, $this->failDeletePattern) !== false) {
+            $this->last_error = 'denied';
+            return false;
+        }
         if (preg_match('/DELETE FROM wp_posts WHERE ID IN \(([^)]*)\)/', $sql, $m) === 1) {
             $ids = array_map('intval', explode(',', $m[1]));
             $this->posts = array_values(array_filter($this->posts, static fn (array $p): bool => !in_array($p['ID'], $ids, true)));
@@ -371,6 +383,81 @@ final class MaintenanceTest extends TestCase
         self::assertSame(1, $adv['autoload_rows']);
         self::assertSame(4, $adv['autoload_bytes']);
         self::assertSame([], $db->deletes);
+    }
+
+    public function testApplyDeletesSpamTrashAndOrphanMeta(): void
+    {
+        $db = $this->seed();
+        $result = Maintenance::apply(['spam', 'trash', 'orphan_meta'], $db);
+        self::assertSame(['spam' => 1, 'trash' => 1, 'orphan_meta' => 1], $result['deleted']);
+        self::assertCount(1, $db->comments);
+        self::assertSame('1', $db->comments[0]['approved']);
+        self::assertCount(1, $db->postmeta);
+        self::assertSame(1, $db->postmeta[0]['post_id']);
+    }
+
+    public function testFailedCommentDeleteDoesNotDeleteCommentMeta(): void
+    {
+        $db = $this->seed();
+        $db->failDeletePattern = 'DELETE FROM wp_comments';
+        $error = null;
+        try {
+            Maintenance::apply(['spam'], $db);
+        } catch (\RuntimeException $caught) {
+            $error = $caught;
+        }
+        self::assertInstanceOf(\RuntimeException::class, $error);
+        self::assertStringContainsString('delete failed', $error->getMessage());
+        self::assertCount(1, $db->commentmeta);
+        self::assertCount(3, $db->comments);
+    }
+
+    public function testFailedOptionDeleteReturnsError(): void
+    {
+        $db = $this->seed();
+        $db->failDeletePattern = 'DELETE FROM wp_options';
+        $error = null;
+        try {
+            Maintenance::apply(['transients'], $db);
+        } catch (\RuntimeException $caught) {
+            $error = $caught;
+        }
+        self::assertInstanceOf(\RuntimeException::class, $error);
+        self::assertStringContainsString('delete failed', $error->getMessage());
+        self::assertContains('_transient_stale', array_map(static fn (array $o): string => $o['option_name'], $db->options));
+    }
+
+    public function testFailedOrphanMetaDeleteReturnsError(): void
+    {
+        $db = $this->seed();
+        $db->failDeletePattern = 'DELETE FROM wp_postmeta WHERE meta_id';
+        $error = null;
+        try {
+            Maintenance::apply(['orphan_meta'], $db);
+        } catch (\RuntimeException $caught) {
+            $error = $caught;
+        }
+        self::assertInstanceOf(\RuntimeException::class, $error);
+        self::assertStringContainsString('delete failed', $error->getMessage());
+        self::assertCount(2, $db->postmeta);
+    }
+
+    public function testFailedParentDeleteDoesNotDeleteMeta(): void
+    {
+        $db = new FakeMaintenanceDb();
+        $db->failPostsDelete = true;
+        $db->addPost(1, 'revision', 'inherit');
+        $db->postmeta[] = ['post_id' => 1, 'meta_id' => 1];
+        $error = null;
+        try {
+            Maintenance::apply(['revisions'], $db);
+        } catch (\RuntimeException $caught) {
+            $error = $caught;
+        }
+        self::assertInstanceOf(\RuntimeException::class, $error);
+        self::assertStringContainsString('delete failed', $error->getMessage());
+        self::assertStringNotContainsString('DELETE FROM wp_postmeta', implode("\n", $db->deletes));
+        self::assertCount(1, $db->postmeta);
     }
 
     public function testBatchingDeletesMoreThanOneBatch(): void

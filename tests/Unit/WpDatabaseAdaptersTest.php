@@ -362,6 +362,48 @@ final class WpDatabaseAdaptersTest extends TestCase
         }
     }
 
+    public function testTargetRestoresForeignKeyChecksWhenCreateThrows(): void
+    {
+        $wpdb = new \wpdb();
+        $wpdb->queryCallback = static function (string $sql) {
+            if (strpos($sql, 'CREATE TABLE') === 0) {
+                throw new \RuntimeException('connection lost');
+            }
+            return 1;
+        };
+        $target = new WpDatabaseTarget($wpdb);
+        try {
+            $target->createTable('CREATE TABLE `wp_demo` (`id` bigint NOT NULL)');
+            $this->fail('thrown CREATE must be reported');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('connection lost', $error->getMessage());
+            $this->assertSame('SET FOREIGN_KEY_CHECKS = 1', end($wpdb->queries));
+        }
+    }
+
+    public function testTargetStopsAfterDropFailureAndRestoresChecks(): void
+    {
+        $wpdb = new \wpdb();
+        $wpdb->last_error = 'drop denied';
+        $wpdb->queryCallback = static function (string $sql) use ($wpdb) {
+            if (strpos($sql, 'DROP TABLE') === 0) {
+                return false;
+            }
+            return 1;
+        };
+        $target = new WpDatabaseTarget($wpdb);
+        $error = null;
+        try {
+            $target->createTable('CREATE TABLE `wp_demo` (`id` bigint NOT NULL)');
+        } catch (\RuntimeException $caught) {
+            $error = $caught;
+        }
+        $this->assertInstanceOf(\RuntimeException::class, $error, 'failed DROP must stop table creation');
+        $this->assertStringContainsString('drop failed for wp_demo', $error->getMessage());
+        $this->assertSame('SET FOREIGN_KEY_CHECKS = 1', end($wpdb->queries));
+        $this->assertStringNotContainsString('CREATE TABLE', implode("\n", $wpdb->queries));
+    }
+
     public function testTargetBatchesRowsAndPreservesNullAndBinaryValues(): void
     {
         $wpdb = new \wpdb();

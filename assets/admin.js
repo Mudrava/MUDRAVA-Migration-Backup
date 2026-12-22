@@ -263,9 +263,9 @@
     // A finished export turns the dialog into the handoff it should be:
     // the fresh archive is downloadable right here - one click for a
     // single file, one click for every part of a split set. The part
-    // count is read back from /archives (the export that just ran is the
-    // first row), so the button can never promise a wrong count.
-    function offerExportDownload(id) {
+    // count is read back from /archives when possible. If that request fails,
+    // the durable job current_part is used instead of inventing a count.
+    function offerExportDownload(id, expectedParts) {
         var foot = progress ? progress.querySelector('.mudrava-modal-foot') : null;
         if (!foot) { return; }
         function build(parts) {
@@ -290,10 +290,15 @@
         api('/archives').then(function (data) {
             var list = data.archives || [];
             for (var i = 0; i < list.length; i++) {
-                if (list[i].archive_id === id) { build(list[i].parts); return; }
+                if (list[i].archive_id === id) {
+                    if (!list[i].error && list[i].parts > 0) { build(list[i].parts); }
+                    return;
+                }
             }
-            build(1);
-        }).catch(function () { build(1); });
+            if (expectedParts > 0) { build(expectedParts); }
+        }).catch(function () {
+            if (expectedParts > 0) { build(expectedParts); }
+        });
     }
 
     // Tabs: click + roving-tabindex keyboard navigation (Left/Right/Home/End),
@@ -461,6 +466,11 @@
         'M7 10l5 5 5-5',
         'M12 15V3'
     ];
+    var ICON_RESTORE = [
+        'M3 12a9 9 0 1 0 3-6.7',
+        'M3 4v5h5',
+        'M12 7v5l3 2'
+    ];
     var ICON_CHEVRON = ['M6 9l6 6 6-6'];
     // "Download all" for a split set: same-origin part links are clicked
     // one after another (the browser asks once to allow multiple files,
@@ -528,6 +538,9 @@
             meta.appendChild(el('span', 'mudrava-tag mudrava-tag-warn',
                 T('missingParts', 'missing parts') + ': ' + a.missing.join(', ')));
         }
+        if (a.error) {
+            meta.appendChild(el('span', 'mudrava-tag mudrava-tag-warn', a.error));
+        }
         meta.appendChild(el('span', 'mudrava-arc-info', humanBytes(a.bytes)));
         if (a.mtime) {
             meta.appendChild(el('span', 'mudrava-arc-dot', '\u00b7'));
@@ -540,14 +553,22 @@
         }
         top.appendChild(main);
 
-        // A complete archive always has its primary action in the same
-        // spot on the right: "Download" for one file, "Download all" for
-        // a split set (the whole set, parts clicked one by one). The
-        // per-part panel below is then only the fallback for picking a
-        // single part - no action verbs there, just the part count.
-        var complete = !(a.missing && a.missing.length);
+        // A complete archive can be restored directly from private storage.
+        // The download action remains available, but neither action requires
+        // the operator to upload a file again before a restore.
+        var complete = !a.error && Number(a.parts) > 0 && !(a.missing && a.missing.length);
         if (complete) {
             var actions = el('div', 'mudrava-arc-actions');
+            var restore = el('button', 'mudrava-dl mudrava-dl-full mudrava-restore-archive');
+            restore.type = 'button';
+            restore.setAttribute('data-archive-id', a.archive_id);
+            restore.setAttribute('aria-label', T('import', 'Restore site') + ' ' + a.archive_id);
+            restore.appendChild(icon(ICON_RESTORE));
+            restore.appendChild(document.createTextNode(T('import', 'Restore site')));
+            restore.addEventListener('click', function () {
+                selectExistingArchive(a);
+            });
+            actions.appendChild(restore);
             if (a.parts === 1) {
                 var one = el('a', 'mudrava-dl mudrava-dl-full');
                 one.appendChild(icon(ICON_DOWNLOAD));
@@ -954,7 +975,7 @@
                         : ''));
                 setJobRunning(false, job.kind);
                 loadArchives();
-                if (job.kind === 'export') { offerExportDownload(job.archive_id); }
+                if (job.kind === 'export') { offerExportDownload(job.archive_id, job.current_part); }
                 return;
             }
             if (job.state === 'failed') {
@@ -1150,6 +1171,7 @@
     var rpEl = $('mudrava-restore-point');
     var unsafeBox = $('mudrava-proceed-unsafe');
     var rpState = 'unknown'; // unknown | safe | unsafe
+    var restorePointError = '';
     function applyRestorePoint() {
         if (!rpEl) { return; }
         if (rpState === 'safe') {
@@ -1164,15 +1186,20 @@
             rpEl.className = 'mudrava-notice mudrava-notice-danger';
             rpEl.textContent = T('rpUnsafe', 'Not enough free disk for a safe restore point. Without one, a failed restore cannot be rolled back automatically. Check the box below to accept the higher risk.');
         } else {
-            rpEl.hidden = true;
+            rpEl.hidden = false;
+            rpEl.className = 'mudrava-notice mudrava-notice-danger';
+            rpEl.textContent = T('failed', 'Failed') + ': ' +
+                (restorePointError || T('unknown', 'unknown'));
         }
         armRestore();
     }
     function loadRestorePoint() {
         api('/restore-point').then(function (r) {
+            restorePointError = '';
             rpState = r && r.safe ? 'safe' : 'unsafe';
             applyRestorePoint();
-        }).catch(function () {
+        }).catch(function (e) {
+            restorePointError = e && e.message ? e.message : T('unknown', 'unknown');
             rpState = 'unknown';
             applyRestorePoint();
         });
@@ -1186,6 +1213,7 @@
     var startRestore = $('mudrava-start-restore');
     var restoreGate = $('mudrava-restore-gate');
     var unsafeRow = $('mudrava-unsafe-row');
+    var existingArchiveEl = $('mudrava-existing-archive');
     var uploadedId = null;
 
     // The whole danger block (acknowledgement + "Restore site") is hidden
@@ -1194,15 +1222,28 @@
     // site. Inside the gate, the unsafe-acknowledgement row appears only
     // when the disk state really demands it; on safe/unknown disk the
     // button is the only step left.
+    function filesMatchImportSet() {
+        if (!importSet || !importSet.ok) { return false; }
+        if (importSet.existing) { return true; }
+        if (!importSet.list || !fileInput || !fileInput.files) { return false; }
+        if (fileInput.files.length !== importSet.list.length) { return false; }
+        for (var i = 0; i < importSet.list.length; i++) {
+            var current = fileInput.files[i];
+            var expected = importSet.list[i].file;
+            if (current !== expected && (
+                current.name !== expected.name || current.size !== expected.size
+                || current.lastModified !== expected.lastModified
+            )) { return false; }
+        }
+        return true;
+    }
     function armRestore() {
         if (!startRestore) { return; }
-        var hasFiles = !!(fileInput && fileInput.files && fileInput.files.length);
-        var setOk = !!(importSet && importSet.ok && hasFiles);
+        var setOk = !!(importSet && importSet.ok && filesMatchImportSet());
         if (restoreGate) { restoreGate.hidden = !setOk; }
-        if (unsafeRow) { unsafeRow.hidden = !(setOk && rpState === 'unsafe'); }
-        // Unsafe disk state requires the explicit acknowledgement; an
-        // unknown state (fetch failed) must not silently block the operator.
-        var acked = rpState === 'safe' || (rpState === 'unsafe' && unsafeBox && unsafeBox.checked);
+        if (unsafeRow) { unsafeRow.hidden = !(setOk && rpState !== 'safe'); }
+        // Unsafe or unknown disk state requires explicit acknowledgement.
+        var acked = rpState === 'safe' || (rpState !== 'safe' && unsafeBox && unsafeBox.checked);
         startRestore.disabled = !(setOk && acked);
     }
 
@@ -1239,6 +1280,7 @@
     var FLAG_ENCRYPTED = 1;
     var FLAG_SPLIT = 2;
     var importSet = null; // {ok, list:[{slot,file}], expected, encrypted}
+    var importValidationGeneration = 0;
 
     function pad4(n) { var s = String(n); while (s.length < 4) { s = '0' + s; } return s; }
     function ascii(bytes) {
@@ -1378,12 +1420,45 @@
     var rewriteToLabel = $('mudrava-rewrite-to-label');
 
     function resetImportReveal() {
+        importValidationGeneration++;
         uploadedId = null;
         importSet = null;
         showHold('');
+        if (existingArchiveEl) {
+            existingArchiveEl.hidden = true;
+            existingArchiveEl.textContent = '';
+        }
         if (importPwBox) { importPwBox.hidden = true; }
         if (importPwInput) { importPwInput.value = ''; }
         if (rewriteLine) { rewriteLine.hidden = true; }
+    }
+
+    // Select an archive that is already in private storage. This keeps the
+    // same password, environment, restore-point and confirmation gates as an
+    // uploaded archive, while skipping the upload request entirely.
+    function selectExistingArchive(a) {
+        if (!a || a.error || Number(a.parts) <= 0 || (a.missing && a.missing.length)) { return; }
+        resetImportReveal();
+        if (fileInput) { fileInput.value = ''; }
+        if (unsafeBox) { unsafeBox.checked = false; }
+        importSet = {
+            ok: true,
+            list: [],
+            expected: Number(a.parts),
+            encrypted: !!a.encrypted,
+            existing: true,
+            archive_id: a.archive_id
+        };
+        if (existingArchiveEl) {
+            existingArchiveEl.textContent = T('archives', 'Archives on this site') + ': ' + a.archive_id;
+            existingArchiveEl.hidden = false;
+        }
+        if (importPwBox) { importPwBox.hidden = !importSet.encrypted; }
+        showFiles();
+        var target = document.querySelector('.mudrava-tab[data-tab="restore"]');
+        if (target) { activateTab(target); }
+        armRestore();
+        if (importSet.encrypted && importPwInput) { importPwInput.focus(); }
     }
 
     // Shared by the file picker and the dropzone: reset any previous
@@ -1391,11 +1466,13 @@
     // opens only on the honest answer; every refusal names its reason.
     function onFilesChosen() {
         resetImportReveal();
+        var generation = importValidationGeneration;
         showFiles();
         armRestore();
         var files = fileInput.files;
         if (!files || !files.length) { return; }
         validateSet(files).then(function (v) {
+            if (generation !== importValidationGeneration) { return; }
             if (!v.ok) { showHold(v.message); armRestore(); return; }
             importSet = v;
             if (importPwBox) { importPwBox.hidden = !v.encrypted; }
@@ -1436,6 +1513,17 @@
         });
     }
 
+    function randomUploadId() {
+        var bytes = new Uint8Array(6);
+        if (window.crypto && window.crypto.getRandomValues) {
+            window.crypto.getRandomValues(bytes);
+        } else {
+            for (var i = 0; i < bytes.length; i++) { bytes[i] = Math.floor(Math.random() * 256); }
+        }
+        var hex = '';
+        for (var j = 0; j < bytes.length; j++) { hex += ('0' + bytes[j].toString(16)).slice(-2); }
+        return 'up-' + hex;
+    }
     function uploadFiles(list) {
         // Chunk size is computed server-side from this host's real limits
         // (75% of min(upload_max_filesize, post_max_size), up to 16 MiB)
@@ -1454,7 +1542,7 @@
         try { saved = JSON.parse(window.sessionStorage.getItem(storageKey) || 'null'); } catch (e) { /* storage disabled */ }
         var uploadId = saved && saved.signature === signature && /^up-[a-z0-9-]{3,61}$/.test(saved.id)
             ? saved.id
-            : 'up-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+            : randomUploadId();
         function remember() {
             try { window.sessionStorage.setItem(storageKey, JSON.stringify({ id: uploadId, signature: signature })); }
             catch (e) { /* storage disabled */ }
@@ -1504,7 +1592,12 @@
             if (i >= list.length) { return Promise.resolve(); }
             return uploadItem(i, offsets[i]).then(function () { return nextItem(i + 1); });
         }
-        function finalize() {
+        var maxFinalizeAttempts = Math.max(120, Math.ceil(grandTotal / 32) + 120);
+        function finalize(attempt) {
+            attempt = attempt || 0;
+            if (attempt >= maxFinalizeAttempts) {
+                throw new Error(T('uploadIncomplete', 'upload incomplete'));
+            }
             return requestWithRetry('/upload/' + uploadId + '/finalize', { method: 'POST' }, 0).then(function (r) {
                 if (r.done) {
                     uploadedId = r.archive_id;
@@ -1513,7 +1606,9 @@
                 }
                 var pct = Math.round(100 * (r.assembled || 0) / (r.total || 1));
                 setStatus(T('assembling', 'Assembling archive') + ' ' + pct + '%');
-                return finalize();
+                return new Promise(function (resolve) { setTimeout(resolve, 250); }).then(function () {
+                    return finalize(attempt + 1);
+                });
             });
         }
         function begin(state) {
@@ -1526,7 +1621,7 @@
                 if ((expected && expected !== sizes[j]) || received > sizes[j]) { incompatible = true; }
             }
             if (incompatible) {
-                uploadId = 'up-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+                uploadId = randomUploadId();
                 state = { found: false };
             }
             remember();
@@ -1595,36 +1690,45 @@
     if (startRestore) {
         startRestore.addEventListener('click', function () {
             var set = importSet;
-            if (!set || !set.ok || !set.list.length) { return; }
+            var isExisting = !!(set && set.existing);
+            if (!set || !set.ok || (!isExisting && (!set.list || !set.list.length))) { return; }
             if (!window.confirm(T('confirm', 'This will overwrite the current site. Are you sure?'))) { return; }
             startRestore.disabled = true;
             var pw = (importPwInput || {}).value || null;
             var restorePointId = '';
-            // The dialog opens before the first byte moves: upload and
-            // import both run behind it, so the operator always sees the
-            // live job no matter where the page is scrolled.
+            var archiveId = isExisting ? set.archive_id : '';
+            // The dialog opens before the first request, so the operator
+            // always sees the live job no matter where the page is scrolled.
             resetProgress();
             setPercent(0);
             setJobRunning(true, 'import');
-            if (phaseEl) { phaseEl.textContent = T('uploading', 'Uploading'); }
-            setStatus(T('uploading', 'Uploading') + ' 0%');
-            uploadFiles(set.list).then(function () {
-                if (!uploadedId) { throw new Error(T('uploadIncomplete', 'upload incomplete')); }
-                return detectSourceUrl(uploadedId, pw).then(function () {
-                    if (unsafeBox && unsafeBox.checked) { return null; }
+            if (isExisting) {
+                if (phaseEl) { phaseEl.textContent = T('working', 'Working'); }
+                setStatus(T('working', 'Working'));
+            } else {
+                if (phaseEl) { phaseEl.textContent = T('uploading', 'Uploading'); }
+                setStatus(T('uploading', 'Uploading') + ' 0%');
+            }
+            var prepared = isExisting ? Promise.resolve() : uploadFiles(set.list).then(function () {
+                archiveId = uploadedId;
+            });
+            prepared.then(function () {
+                if (!archiveId) { throw new Error(T('uploadIncomplete', 'upload incomplete')); }
+                return detectSourceUrl(archiveId, pw).then(function () {
+                    if (rpState !== 'safe' && unsafeBox && unsafeBox.checked) { return null; }
                     return createRestorePoint().then(function (id) { restorePointId = id; });
                 }).then(function () {
                     return api('/job/import', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            archive_id: uploadedId,
+                            archive_id: archiveId,
                             expected_parts: set.expected,
                             // Empty pair on purpose: the engine derives
                             // source -> this site from the archive itself.
                             url_rewrite: { search: '', replace: '' },
                             restore_point_archive_id: restorePointId,
-                            proceed_unsafe: !!(unsafeBox && unsafeBox.checked)
+                            proceed_unsafe: rpState !== 'safe' && !!(unsafeBox && unsafeBox.checked)
                         })
                     });
                 });

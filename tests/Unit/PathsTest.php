@@ -203,7 +203,7 @@ final class PathsTest extends TestCase
         if (!@symlink($target, $link)) {
             rmdir($target);
             rmdir($root);
-            $this->markTestSkipped('symlinks unavailable');
+            $this->fail('symlinks unavailable');
         }
         try {
             $this->expectException(\RuntimeException::class);

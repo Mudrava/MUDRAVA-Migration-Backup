@@ -52,9 +52,10 @@ cd "${OUT}"
 # zip updates existing archives in place, retaining entries removed from the
 # staging tree. Start fresh so an old hidden/dev file cannot survive a build.
 rm -f "${SLUG}-${VERSION}.zip"
+# Pin ZIP timestamps to UTC so builds match across host timezones.
 find "${SLUG}" -type f ! -name '*.DS_Store' -print \
     | LC_ALL=C sort \
-    | zip -Xq "${SLUG}-${VERSION}.zip" -@
+    | TZ=UTC zip -Xq "${SLUG}-${VERSION}.zip" -@
 cd ..
 rm -rf "${STAGE}"
 

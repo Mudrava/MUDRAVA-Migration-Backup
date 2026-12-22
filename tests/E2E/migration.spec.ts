@@ -131,6 +131,64 @@ test.describe('migration lab', () => {
         void browserName;
     });
 
+    test('stored archive restores from Archives without upload', async ({ page }) => {
+        test.setTimeout(600_000);
+        execFileSync('bash', ['bin/lab-reset-target.sh'], { stdio: 'inherit' });
+
+        await login(page, SOURCE);
+        await page.goto(SOURCE + '/wp-admin/admin.php?page=mudrava');
+        await page.click('#mudrava-start-export');
+        await expect(page.locator('#mudrava-status')).toContainText('Done:', { timeout: 300_000 });
+        const archiveId = await archiveIdFrom(page);
+        const archive = await downloadPart(page, SOURCE, archiveId, 1);
+        expect(archive).not.toBeNull();
+
+        const ctx2 = await page.context().browser()!.newContext();
+        const p2 = await ctx2.newPage();
+        let uploadRequests = 0;
+        p2.on('request', (request) => {
+            if (request.url().includes('/upload/')) { uploadRequests++; }
+        });
+        try {
+            await login(p2, TARGET);
+            await p2.goto(TARGET + '/wp-admin/admin.php?page=mudrava');
+            const targetDir = execFileSync('docker', [
+                'compose', 'exec', '-T', 'target', 'bash', '-c',
+                "find /var/www /tmp -maxdepth 1 -type d -name 'mudrava-backups-*' | head -n 1",
+            ], { encoding: 'utf8' }).trim();
+            expect(targetDir).not.toBe('');
+            const targetPath = targetDir + '/direct-restore-e2e.mudrava';
+            execFileSync('docker', ['compose', 'exec', '-T', 'target', 'tee', targetPath], {
+                input: archive!,
+                stdio: ['pipe', 'ignore', 'inherit'],
+            });
+
+            await p2.goto(TARGET + '/wp-admin/admin.php?page=mudrava&tab=archives');
+            const restore = p2.locator('.mudrava-restore-archive[data-archive-id="direct-restore-e2e"]');
+            await expect(restore).toBeVisible();
+            await restore.click();
+            await expect(p2.locator('#mudrava-panel-restore')).toBeVisible();
+            if (await p2.locator('#mudrava-unsafe-row').isVisible()) {
+                await p2.check('#mudrava-proceed-unsafe');
+            }
+            await expect(p2.locator('#mudrava-start-restore')).toBeEnabled();
+            p2.on('dialog', (dialog) => dialog.accept());
+            await p2.click('#mudrava-start-restore');
+            await expect(p2.locator('#mudrava-status')).toContainText('Done:', { timeout: 300_000 });
+            expect(uploadRequests).toBe(0);
+
+            const posts = parseInt(wp('target', 'post list --post_type=post --post_status=publish --format=count'), 10);
+            expect(posts).toBeGreaterThanOrEqual(5);
+            expect(wp('target', 'option get home')).toBe(TARGET);
+            const serialized = wp('target', 'option get mudrava_serialized_test --format=json');
+            expect(serialized).toContain('localhost:8082');
+            expect(serialized).not.toContain('localhost:8081');
+        } finally {
+            execFileSync('docker', ['compose', 'exec', '-T', 'target', 'bash', '-c', "rm -f /var/www/mudrava-backups-*/direct-restore-e2e.mudrava /tmp/mudrava-backups-*/direct-restore-e2e.mudrava"]);
+            await ctx2.close();
+        }
+    });
+
     test('encrypted archive: export with password, restore with password', async ({ page }) => {
         test.setTimeout(600_000);
         const PASSWORD = 'e2e-secret-pw-123';
@@ -262,6 +320,55 @@ test.describe('migration lab', () => {
             { encoding: 'utf8' }).trim().split(' ')[0];
         expect(dstHash).toBe(srcHash);
 
+        await ctx2.close();
+    });
+
+    test('rollback recovers after post verification write failure', async ({ page }) => {
+        test.setTimeout(600_000);
+        execFileSync('bash', ['bin/lab-reset-target.sh'], { stdio: 'inherit' });
+
+        await login(page, SOURCE);
+        await page.goto(SOURCE + '/wp-admin/admin.php?page=mudrava');
+        await page.click('#mudrava-start-export');
+        await expect(page.locator('#mudrava-status')).toContainText('Done:', { timeout: 300_000 });
+        const archiveId = await archiveIdFrom(page);
+        const buf = await downloadPart(page, SOURCE, archiveId, 1);
+        expect(buf).not.toBeNull();
+        const archivePath = path.join(os.tmpdir(), `${archiveId}.rollback.mudrava`);
+        writeFileSync(archivePath, buf!);
+
+        const ctx2 = await page.context().browser()!.newContext();
+        const p2 = await ctx2.newPage();
+        let permissionsChanged = false;
+        let permissionsRestored = false;
+        await p2.route('**/wp-json/mudrava/v1/job/tick*', async (route) => {
+            const response = await route.fetch();
+            const body = await response.json();
+            if (body.kind === 'import' && body.phase === 'verified' && !permissionsChanged) {
+                execFileSync('docker', ['compose', 'exec', '-T', 'target', 'chmod', '0555', 'wp-content/uploads', 'wp-content/uploads/2026']);
+                permissionsChanged = true;
+            }
+            if (body.kind === 'import' && body.state === 'rolling_back' && permissionsChanged && !permissionsRestored) {
+                execFileSync('docker', ['compose', 'exec', '-T', 'target', 'chmod', '0755', 'wp-content/uploads', 'wp-content/uploads/2026']);
+                permissionsRestored = true;
+            }
+            await route.fulfill({ response });
+        });
+
+        await login(p2, TARGET);
+        await p2.goto(TARGET + '/wp-admin/admin.php?page=mudrava');
+        await p2.click('.mudrava-tab[data-tab="restore"]');
+        await p2.setInputFiles('#mudrava-file', archivePath);
+        p2.on('dialog', (d) => d.accept());
+        await p2.click('#mudrava-start-restore');
+        await expect(p2.locator('#mudrava-status')).toContainText('Restore point reapplied', { timeout: 120_000 });
+
+        const posts = parseInt(wp('target', 'post list --post_type=post --post_status=publish --format=count'), 10);
+        expect(posts).toBe(1);
+        expect(wp('target', 'option get home')).toBe(TARGET);
+        execFileSync('docker', ['compose', 'exec', '-T', 'target', 'bash', '-c', 'test ! -e wp-content/uploads/2026/01/blob.bin']);
+        const mode = execFileSync('docker', ['compose', 'exec', '-T', 'target', 'stat', '-c', '%a', 'wp-content/uploads'], { encoding: 'utf8' }).trim();
+        expect(mode).not.toBe('555');
         await ctx2.close();
     });
 });

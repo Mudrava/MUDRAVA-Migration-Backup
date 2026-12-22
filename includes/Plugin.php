@@ -207,6 +207,7 @@ final class Plugin
                 'resumePassword' => __('Enter the archive password to continue.', 'mudrava-migration-backup'),
                 'uploadIncomplete' => __('upload incomplete', 'mudrava-migration-backup'),
                 'noArchives'  => __('No archives on this site yet.', 'mudrava-migration-backup'),
+                'archives'    => __('Archives on this site', 'mudrava-migration-backup'),
                 'encrypted'   => __('encrypted', 'mudrava-migration-backup'),
                 'hint'        => __('hint', 'mudrava-migration-backup'),
                 'partsTag'    => __('parts', 'mudrava-migration-backup'),

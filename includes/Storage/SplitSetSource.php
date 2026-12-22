@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Mudrava\Migration\Storage;
 
 use Mudrava\Migration\Archive\Header;
+use Mudrava\Migration\Filesystem\ArchivePath;
 
 // phpcs:disable WordPress.WP.AlternativeFunctions -- Protected binary archives require seekable native streams and atomic file operations.
 // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exceptions are reduced to safe codes at the REST boundary.
@@ -44,33 +45,55 @@ final class SplitSetSource implements BackupSource
      */
     public static function inspect(string $basePath): array
     {
-        if (!is_file($basePath)) {
+        if (!is_file($basePath) || is_link($basePath)) {
             return ['parts' => [], 'missing' => [], 'found' => 0];
         }
+        ArchivePath::assertReadable($basePath);
         $parts = [$basePath];
-        // Scan a bounded window for every existing part. `parts` is the
-        // CONTIGUOUS run the reader can actually consume; `missing` reports
-        // every hole in (1, maxExisting] so the UI can name lost parts.
         $existing = [];
+        $seen = [];
+        $duplicates = [];
         $maxSeen = 1;
-        $missStreak = 0;
-        for ($i = 2; $i <= 4096 && $missStreak < 64; $i++) {
-            $p = sprintf('%s.part%04d', $basePath, $i);
-            if (is_file($p)) {
-                $existing[$i] = $p;
-                $maxSeen = $i;
-                $missStreak = 0;
-            } else {
-                $missStreak++;
-            }
+        $directory = dirname($basePath);
+        $prefix = preg_quote(basename($basePath) . '.part', '/');
+        $handle = @opendir($directory);
+        if ($handle === false) {
+            throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: cannot inspect archive set');
         }
-        // Contiguous run from part 2 upward.
-        for ($i = 2; isset($existing[$i]); $i++) {
+        try {
+            while (($name = readdir($handle)) !== false) {
+                if (preg_match('/^' . $prefix . '([0-9]{4,})$/', $name, $matches) !== 1) {
+                    continue;
+                }
+                $slot = (int) $matches[1];
+                if ($slot < 2 || $slot > 4096) {
+                    continue;
+                }
+                $maxSeen = max($maxSeen, $slot);
+                if (isset($seen[$slot])) {
+                    $duplicates[$slot] = true;
+                    continue;
+                }
+                $seen[$slot] = true;
+                $path = $directory . '/' . $name;
+                $stat = @lstat($path);
+                if (
+                    $stat === false || is_link($path) || !is_readable($path)
+                    || ((int) $stat['mode'] & 0170000) !== 0100000
+                ) {
+                    continue;
+                }
+                $existing[$slot] = $path;
+            }
+        } finally {
+            closedir($handle);
+        }
+        for ($i = 2; isset($existing[$i]) && !isset($duplicates[$i]); $i++) {
             $parts[] = $existing[$i];
         }
         $missing = [];
         for ($probe = 2; $probe <= $maxSeen; $probe++) {
-            if (!isset($existing[$probe])) {
+            if (!isset($existing[$probe]) || isset($duplicates[$probe])) {
                 $missing[] = $probe;
             }
         }
@@ -106,10 +129,7 @@ final class SplitSetSource implements BackupSource
             foreach (['dev', 'ino', 'size', 'mtime', 'ctime'] as $field) {
                 hash_update($hash, $field . '=' . (string) $stat[$field] . "\n");
             }
-            $stream = @fopen($path, 'rb');
-            if ($stream === false) {
-                throw new \RuntimeException('MUDRAVA_ARCHIVE_CHANGED');
-            }
+            $stream = ArchivePath::openReadable($path);
             try {
                 $head = fread($stream, 4096);
                 if ($head === false) {
@@ -204,8 +224,12 @@ final class SplitSetSource implements BackupSource
         if ($size === false || $size < 8) {
             return false;
         }
-        $h = @fopen($path, 'rb');
-        if ($h === false) {
+        if (!is_file($path) || is_link($path)) {
+            return false;
+        }
+        try {
+            $h = ArchivePath::openReadable($path);
+        } catch (\RuntimeException $error) {
             return false;
         }
         $ok = false;
@@ -221,10 +245,10 @@ final class SplitSetSource implements BackupSource
      */
     private static function readHead(string $path, int $n): string
     {
-        $h = @fopen($path, 'rb');
-        if ($h === false) {
-            throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: ' . basename($path));
+        if (!is_file($path) || is_link($path)) {
+            throw new \RuntimeException('MUDRAVA_PART_MISSING: ' . basename($path));
         }
+        $h = ArchivePath::openReadable($path);
         $buf = '';
         while (strlen($buf) < $n) {
             $chunk = fread($h, max(1, $n - strlen($buf)));
@@ -239,11 +263,11 @@ final class SplitSetSource implements BackupSource
 
     public function stream()
     {
-        if ($this->handle === null) {
-            $handle = @fopen($this->basePath, 'rb');
-            if ($handle === false) {
+        if (!is_resource($this->handle)) {
+            if (!is_file($this->basePath) || is_link($this->basePath)) {
                 throw new \RuntimeException('MUDRAVA_PART_MISSING: ' . $this->basePath);
             }
+            $handle = ArchivePath::openReadable($this->basePath);
             $this->handle = $handle;
         }
         return $this->handle;
@@ -260,17 +284,18 @@ final class SplitSetSource implements BackupSource
         return function () {
             $this->part++;
             $path = sprintf('%s.part%04d', $this->basePath, $this->part);
-            if (!is_file($path)) {
+            if (!is_file($path) || is_link($path)) {
                 $this->eof = true;
                 throw new \RuntimeException(
                     'MUDRAVA_PART_MISSING: part ' . sprintf('%04d', $this->part) . ' of ' . basename($this->basePath)
                 );
             }
-            $handle = @fopen($path, 'rb');
-            if ($handle === false) {
-                throw new \RuntimeException('MUDRAVA_PERMISSION_DENIED: ' . $path);
+            $handle = ArchivePath::openReadable($path);
+            if (is_resource($this->handle)) {
+                fclose($this->handle);
             }
             $this->handle = $handle;
+            $this->eof = false;
             return $handle;
         };
     }
@@ -282,9 +307,9 @@ final class SplitSetSource implements BackupSource
 
     public function close(): void
     {
-        if ($this->handle !== null) {
+        if (is_resource($this->handle)) {
             fclose($this->handle);
-            $this->handle = null;
         }
+        $this->handle = null;
     }
 }

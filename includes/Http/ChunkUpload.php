@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Mudrava\Migration\Http;
 
+use Mudrava\Migration\Filesystem\ArchivePath;
 use Mudrava\Migration\Support\Paths;
 
 defined('ABSPATH') || exit;
@@ -26,6 +27,8 @@ final class ChunkUpload
     // honest chunk = up to 16 MiB on healthy hosts. An 8 MiB cap here
     // silently rejected every chunk a healthy host legitimately produced.
     private const MAX_CHUNK_BYTES = 16 * 1048576;
+    private const MAX_CHUNKS_PER_PART = 2147483647;
+    public const ASSEMBLY_BATCH_CHUNKS = 64;
 
     /**
      * Accept one chunk of one part of an upload. A split archive arrives as
@@ -43,7 +46,7 @@ final class ChunkUpload
         if ($parts < 1 || $parts > 4096 || $part < 1 || $part > $parts) {
             return new \WP_Error('MUDRAVA_UPLOAD_PART_RANGE', 'part index out of range');
         }
-        if ($total < 1 || $total > 65536 || $index < 0 || $index >= $total) {
+        if ($total < 1 || $total > self::MAX_CHUNKS_PER_PART || $index < 0 || $index >= $total) {
             return new \WP_Error('MUDRAVA_UPLOAD_CHUNK_RANGE', 'chunk index out of range');
         }
         if ($uploadError !== UPLOAD_ERR_OK || !is_file($tmpSource)) {
@@ -78,7 +81,7 @@ final class ChunkUpload
                 for ($p = 1; $p <= $parts; $p++) {
                     $published = $paths->storageDir() . '/' . $uploadId . '.mudrava'
                         . ($p === 1 ? '' : sprintf('.part%04d', $p));
-                    if (!is_file($published)) {
+                    if (!is_file($published) || is_link($published)) {
                         return new \WP_Error('MUDRAVA_UPLOAD_CHUNK_MISSING', 'published part missing');
                     }
                 }
@@ -210,8 +213,9 @@ final class ChunkUpload
      *
      * @return array{received:int,total:int,assembled:int,done:bool,archive_id?:string}|\WP_Error
      */
-    public static function finalize(string $uploadId)
+    public static function finalize(string $uploadId, int $maxChunks = 1)
     {
+        $maxChunks = max(1, min(256, $maxChunks));
         if (!preg_match('/^[a-z0-9\-]{6,64}$/', $uploadId)) {
             return new \WP_Error('MUDRAVA_UPLOAD_ID_INVALID', 'invalid upload id');
         }
@@ -230,6 +234,9 @@ final class ChunkUpload
         }
         try {
             @touch($lockPath);
+            $assembledThisCall = 0;
+            $copiedThisCall = 0;
+            $deadline = microtime(true) + 4.0;
             $donePath = $dir . '/' . $uploadId . '.done.json';
             if (is_file($donePath)) {
                 $receipt = json_decode((string) @file_get_contents($donePath), true);
@@ -243,7 +250,7 @@ final class ChunkUpload
                 for ($p = 1; $p <= $completedParts; $p++) {
                     $published = $paths->storageDir() . '/' . $uploadId . '.mudrava'
                         . ($p === 1 ? '' : sprintf('.part%04d', $p));
-                    if (!is_file($published)) {
+                    if (!is_file($published) || is_link($published)) {
                         return new \WP_Error('MUDRAVA_UPLOAD_CHUNK_MISSING', 'published part missing');
                     }
                 }
@@ -260,7 +267,7 @@ final class ChunkUpload
                 $total = 0;
                 for ($p = 1; $p <= $parts; $p++) {
                     $want = (int) ($meta['expected'][$p] ?? 0);
-                    if ($want < 1 || $want > 65536 || (int) ($meta['received'][$p] ?? 0) !== $want) {
+                    if ($want < 1 || $want > self::MAX_CHUNKS_PER_PART || (int) ($meta['received'][$p] ?? 0) !== $want) {
                         return new \WP_Error('MUDRAVA_UPLOAD_INCOMPLETE', 'upload chunks incomplete');
                     }
                     $total += $want;
@@ -292,6 +299,18 @@ final class ChunkUpload
                 $target = $paths->storageDir() . '/' . $uploadId . '.mudrava'
                     . ($p === 1 ? '' : sprintf('.part%04d', $p));
                 $tmp = $dir . '/' . $uploadId . '.p' . sprintf('%04d', $p) . '.final';
+                try {
+                    ArchivePath::assertWritable($target);
+                    ArchivePath::assertWritable($tmp);
+                } catch (\RuntimeException $error) {
+                    if (is_link($target)) {
+                        return new \WP_Error('MUDRAVA_PATH_UNSAFE', $error->getMessage());
+                    }
+                    if (is_dir($target)) {
+                        return new \WP_Error('MUDRAVA_PERMISSION_DENIED', $error->getMessage());
+                    }
+                    return new \WP_Error('MUDRAVA_UPLOAD_STATE_INVALID', $error->getMessage());
+                }
                 if ($index === $want) {
                     if (!is_file($target)) {
                         if (!is_file($tmp) || !@rename($tmp, $target)) {
@@ -301,6 +320,13 @@ final class ChunkUpload
                     $meta['current_part'] = $p + 1;
                     if (!self::saveState($dir, $metaPath, $meta)) {
                         return new \WP_Error('MUDRAVA_PERMISSION_DENIED', 'cannot save assembly checkpoint');
+                    }
+                    if ($maxChunks > 1) {
+                        $assembledThisCall++;
+                        if ($assembledThisCall >= $maxChunks || microtime(true) >= $deadline) {
+                            return ['received' => $total, 'total' => $total,
+                                'assembled' => (int) $meta['assembled_total'], 'done' => false];
+                        }
                     }
                     continue;
                 }
@@ -395,6 +421,22 @@ final class ChunkUpload
                         return new \WP_Error('MUDRAVA_PERMISSION_DENIED', 'cannot save assembly checkpoint');
                     }
                 }
+                $copiedThisCall++;
+                $assembledThisCall++;
+                if ($index + 1 < $want) {
+                    // The for loop increments $p after this iteration. Stay
+                    // on this part until its final chunk is published.
+                    $p--;
+                }
+                if (
+                    $maxChunks === 1 || $assembledThisCall >= $maxChunks
+                    || microtime(true) >= $deadline
+                ) {
+                    return ['received' => $total, 'total' => $total,
+                        'assembled' => (int) $meta['assembled_total'], 'done' => false];
+                }
+            }
+            if ($copiedThisCall > 0) {
                 return ['received' => $total, 'total' => $total,
                     'assembled' => (int) $meta['assembled_total'], 'done' => false];
             }
@@ -450,7 +492,7 @@ final class ChunkUpload
                 for ($p = 1; $p <= (int) $done['parts']; $p++) {
                     $published = $paths->storageDir() . '/' . $uploadId . '.mudrava'
                         . ($p === 1 ? '' : sprintf('.part%04d', $p));
-                    if (!is_file($published)) {
+                    if (!is_file($published) || is_link($published)) {
                         return new \WP_Error('MUDRAVA_UPLOAD_CHUNK_MISSING', 'published part missing');
                     }
                 }

@@ -22,6 +22,8 @@ use Mudrava\Migration\Support\Paths;
 
 defined('ABSPATH') || exit;
 
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exceptions are converted to safe codes at REST and CLI boundaries.
+
 final class ImportOps
 {
     /**

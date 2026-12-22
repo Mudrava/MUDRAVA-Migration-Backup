@@ -707,7 +707,13 @@
     margin: 4px 0 0; font-size: 12px; color: var(--mv-ink-3);
     overflow-wrap: anywhere;
 }
-.mudrava-arc-actions { flex: none; }
+.mudrava-arc-actions {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
 /* Part chips: compact numbers inside the collapsed panel, sized so a
  * long set reads as a tidy grid of digits, not a wall of buttons. */
 .mudrava-dl {
@@ -741,6 +747,13 @@
 }
 .mudrava-arc-actions .mudrava-dl-full:hover {
     color: #20242c; background: #edb83e; border-color: #edb83e;
+}
+.mudrava-arc-actions .mudrava-restore-archive,
+.mudrava-arc-actions .mudrava-restore-archive:hover {
+    color: #fff; background: #20242c; border-color: #20242c;
+}
+.mudrava-arc-actions .mudrava-restore-archive:hover {
+    background: #4b525e; border-color: #4b525e;
 }
 /* Split set: the toggle reads like the ghost buttons elsewhere in the
  * plugin; the SVG chevron rotates when the chip grid opens. */
