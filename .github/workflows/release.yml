@@ -36,7 +36,18 @@ jobs:
         uses: wordpress/plugin-check-action@v1
         with:
           build-dir: './build/mudrava-migration-backup'
-      - uses: ncipollo/release-action@v1
-        with:
-          artifacts: dist/mudrava-migration-backup-*.zip
-          artifactErrorsFailBuild: true
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ZIP="$(find dist -maxdepth 1 -type f -name 'mudrava-migration-backup-*.zip' -print -quit)"
+          if [[ -z "${ZIP}" ]]; then
+            echo "release zip not found" >&2
+            exit 1
+          fi
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${ZIP}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "${ZIP}" --title "${GITHUB_REF_NAME}" --notes "Release ${GITHUB_REF_NAME}"
+          fi
