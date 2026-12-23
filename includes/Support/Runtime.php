@@ -37,10 +37,16 @@ final class Runtime
             'detail' => 'PHP_INT_MAX=' . PHP_INT_MAX,
         ];
 
+        $missing = [];
+        foreach (['gzdeflate', 'gzinflate'] as $function) {
+            if (!function_exists($function)) {
+                $missing[] = $function;
+            }
+        }
         $checks[] = [
             'code'   => 'zlib',
-            'ok'     => function_exists('gzdeflate') && function_exists('gzinflate'),
-            'detail' => function_exists('gzdeflate') ? 'available' : 'gzdeflate missing',
+            'ok'     => $missing === [],
+            'detail' => $missing === [] ? 'available' : implode(', ', $missing) . ' missing',
         ];
 
         $crypto = \Mudrava\Migration\Crypto\CryptoCapability::detect();
