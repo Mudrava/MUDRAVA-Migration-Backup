@@ -53,6 +53,21 @@ final class RuntimePreflightTest extends TestCase
         $this->assertTrue(Runtime::isSupported());
     }
 
+    public function testMissingInflateIsNotReportedAsAvailable(): void
+    {
+        $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
+        $code = 'require ' . var_export($autoload, true) . '; '
+            . '$checks = array_column(\Mudrava\Migration\Support\Runtime::inspect(), null, "code"); '
+            . 'echo $checks["zlib"]["detail"];';
+        $command = [PHP_BINARY, '-d', 'disable_functions=gzinflate', '-r', $code];
+        $process = proc_open($command, [1 => ['pipe', 'w']], $pipes);
+        $this->assertIsResource($process);
+        $output = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $this->assertSame(0, proc_close($process));
+        $this->assertSame('gzinflate missing', $output);
+    }
+
     public function testSiteMetadataContainsMigrationIdentityAndDestinationPrefix(): void
     {
         $meta = Preflight::siteMeta();

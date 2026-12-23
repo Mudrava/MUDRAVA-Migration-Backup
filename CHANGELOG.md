@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+Preflight now names missing zlib functions instead of reporting zlib as available when only gzinflate is disabled.
+
 ## 1.1.3
 
 ### Added
